@@ -6,7 +6,9 @@
 
 ### 方式一：双击 exe（推荐）
 
-双击 **人生模拟器.exe**，等待 2 秒后浏览器自动打开 http://localhost:3001。
+双击 **人生模拟器.exe**，程序启动本地服务后自动打开浏览器访问 http://localhost:3001（首次启动需解压约 3~5 秒）。
+
+账号、存档、排行榜数据保存在 exe 同目录的 `life_simulator.db`；若开始菜单等目录不可写，会自动改存到 `%LOCALAPPDATA%\LifeSimulator`。启动异常时会在 exe 同目录写入 `启动日志.txt`。
 
 ### 方式二：手动启动
 
@@ -16,7 +18,26 @@ pip install -r requirements.txt
 python -X utf8 app.py
 ```
 
-浏览器访问 http://localhost:3001。
+浏览器访问 http://localhost:3001。开发调试可执行 `cd frontend && npm install && npm run dev`（Vite 热更新，端口 5173）。
+
+### 方式三：自行打包 exe
+
+```bash
+cd frontend && npm run build && cd ..
+python -X utf8 -m PyInstaller --onefile --noconsole --name 人生模拟器 ^
+  --paths backend --add-data "backend/events_data.json;backend" ^
+  --add-data "frontend/dist;frontend/dist" --hidden-import app ^
+  --hidden-import game_engine_base --hidden-import game_engine_class ^
+  --collect-submodules data backend/_runner.py
+```
+
+产物为 `dist/人生模拟器.exe`，可直接分发（无需 Python 环境）。
+
+### 运行测试
+
+```bash
+python -X utf8 -m pytest tests -q
+```
 
 ## 技术栈
 
@@ -168,6 +189,9 @@ python -X utf8 app.py
 │   ├── index.html
 │   ├── package.json
 │   └── vite.config.ts
+├── tests/                 # pytest 单元测试（37 条）
+│   ├── test_engine.py            # 引擎主流程与数值边界
+│   └── test_api.py               # API 端到端与数据完整性
 └── README.md
 ```
 

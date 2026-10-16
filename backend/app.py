@@ -1,7 +1,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -29,10 +29,6 @@ try:
 except AttributeError:
     pass
 
-# Serve pre-built frontend
-if os.path.isdir(cfg.FRONTEND_DIST):
-    from flask import send_from_directory
-    
 
 @app.errorhandler(500)
 def handle_500(e):
@@ -57,6 +53,12 @@ def serve_frontend(path):
     # frontend receives HTML where it expects JSON.
     if path.startswith('api/'):
         return jsonify({"error": "not_found"}), 404
+    if not os.path.isdir(cfg.FRONTEND_DIST):
+        return (
+            "<h1>前端资源未构建</h1>"
+            "<p>请在 frontend/ 目录执行 npm install && npm run build。</p>",
+            503,
+        )
     if path and os.path.exists(os.path.join(cfg.FRONTEND_DIST, path)):
         return send_from_directory(cfg.FRONTEND_DIST, path)
     return send_from_directory(cfg.FRONTEND_DIST, 'index.html')
