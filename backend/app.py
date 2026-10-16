@@ -22,6 +22,12 @@ app.config['JWT_ACCESS_TOKEN_EXPIRES'] = cfg.JWT_ACCESS_TOKEN_EXPIRES
 CORS(app, origins=cfg.CORS_ORIGINS)
 jwt = JWTManager(app)
 app.config['JSON_AS_ASCII'] = False
+# Flask >= 2.3 ignores JSON_AS_ASCII; this is the supported switch. Keeping
+# JSON responses as UTF-8 halves payload size for the Chinese-heavy game data.
+try:
+    app.json.ensure_ascii = False
+except AttributeError:
+    pass
 
 # Serve pre-built frontend
 if os.path.isdir(cfg.FRONTEND_DIST):
@@ -37,9 +43,20 @@ def handle_500(e):
 def handle_404(e):
     return jsonify({"error": "not_found"}), 404
 
+
+@app.errorhandler(405)
+def handle_405(e):
+    # API clients must always receive JSON, never an HTML error page.
+    return jsonify({"error": "method_not_allowed"}), 405
+
+
 @app.route('/', defaults={'path': ''})
 @app.route('/<path:path>')
 def serve_frontend(path):
+    # Unknown /api/* paths must not fall back to index.html, otherwise the
+    # frontend receives HTML where it expects JSON.
+    if path.startswith('api/'):
+        return jsonify({"error": "not_found"}), 404
     if path and os.path.exists(os.path.join(cfg.FRONTEND_DIST, path)):
         return send_from_directory(cfg.FRONTEND_DIST, path)
     return send_from_directory(cfg.FRONTEND_DIST, 'index.html')
@@ -138,14 +155,22 @@ def advance():
     # quarters from frontend: 1=1 quarter (normal), 4=1 year (system players)
     quarter_amt = data.get('years', data.get('quarters', 1))
     result = engine.advance_age(quarters=quarter_amt)
-    from data.titles import check_titles, apply_title_effects
+    from data.titles import check_titles
+    # check_titles() already applies the title's attribute effects, so record
+    # the earned titles here instead of applying them a second time.
     titles = check_titles(engine.player)
     new_title = None
+    earned = engine.player.setdefault('已获得称号', [])
     for t in titles:
-        if t not in engine.player.get('title_history', []):
-            new_title = t
-            engine.player = apply_title_effects(engine.player, t)
-            break
+        if t not in earned:
+            earned.append(t)
+            if new_title is None:
+                new_title = t
+    if titles:
+        # Title bonuses are applied after advance_age() enforced its caps, so
+        # re-clamp here to keep every attribute inside its own limit.
+        from game_engine_base import enforce_attr_caps
+        enforce_attr_caps(engine.player)
     next_event = engine.get_event()
     is_dead = isinstance(result, str) and result.startswith("dead")
     return jsonify({

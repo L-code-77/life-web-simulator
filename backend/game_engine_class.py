@@ -326,7 +326,7 @@ class GameEngine:
                     # 混合普通事件（属性不会只增不减）
                     sys_name = sys_data.get("name", main_sys)
                     sys_icon = {"cultivation":"\u6c38\u751f","vampire":"\u8840\u65cf","beast":"\u517d\u5316","mech":"\u673a\u68b0","spirit":"\u901a\u7075","art":"\u827a\u672f","magic":"\u9b54\u6cd5","psychic":"\u5f02\u80fd","faith":"\u4fe1\u4ef0"}
-                    icon = sys_icon.get(main_sys, "\ud83c\udf1f")
+                    icon = sys_icon.get(main_sys, "🌟")
                     fallback_events = []
                     # Build tiered events based on realm level
                     _realm_now = sys_data.get('realm', 5)
@@ -601,6 +601,8 @@ class GameEngine:
 
         # Consume talent effects on this choice
         consume_talent_effects(self.player, choice.get("text", ""), event.get("title", ""))
+        # Talent effects can add attributes too, so clamp once more.
+        enforce_attr_caps(self.player)
 
         # Track completed events
         if eid:

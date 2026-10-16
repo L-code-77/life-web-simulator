@@ -5,89 +5,107 @@ import sys
 
 ACHIEVEMENTS = {}
 
-def reg(aid, name, icon, desc, condition, hidden=False):
-    ACHIEVEMENTS[aid] = {"id": aid, "name": name, "icon": icon, "desc": desc, "condition": condition, "hidden": hidden}
+_CURRENT_CATEGORY = ["life"]
+
+def _section(cat):
+    _CURRENT_CATEGORY[0] = cat
+
+def reg(aid, name, icon, desc, condition, hidden=False, cat=None):
+    ACHIEVEMENTS[aid] = {"id": aid, "name": name, "icon": icon, "desc": desc,
+                        "condition": condition, "hidden": hidden,
+                        "category": cat or _CURRENT_CATEGORY[0]}
 
 # === 年龄成就 ===
-reg("age_18", "长大成人", "\ud83c\udf80", "活到18岁", lambda p: p.get("\u5e74\u9f84",0) >= 18)
-reg("age_30", "而立之年", "\ud83c\udfd6", "过完30岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 30)
-reg("age_40", "不惑之年", "\ud83c\udfd9", "过完40岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 40)
-reg("age_50", "知命之年", "\ud83c\udfd8", "过完50岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 50)
-reg("age_60", "六十甲子", "\ud83d\udd06", "过完60岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 60)
-reg("age_70", "古稀长寿", "\ud83d\udd06", "过完70岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 70)
-reg("age_80", "耄耋之年", "\ud83d\udd18", "过完80岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 80)
-reg("age_90", "鲐背之年", "\ud83d\udd18", "过完90岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 90)
-reg("age_100", "百岁老人", "\ud83c\udfb6", "活到100岁", lambda p: p.get("\u5e74\u9f84",0) >= 100)
+_section("age")
+reg("age_18", "长大成人", "🎀", "活到18岁", lambda p: p.get("\u5e74\u9f84",0) >= 18)
+reg("age_30", "而立之年", "🏖", "过完30岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 30)
+reg("age_40", "不惑之年", "🏙", "过完40岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 40)
+reg("age_50", "知命之年", "🏘", "过完50岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 50)
+reg("age_60", "六十甲子", "🔆", "过完60岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 60)
+reg("age_70", "古稀长寿", "🔆", "过完70岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 70)
+reg("age_80", "耄耋之年", "🔘", "过完80岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 80)
+reg("age_90", "鲐背之年", "🔘", "过完90岁生日", lambda p: p.get("\u5e74\u9f84",0) >= 90)
+reg("age_100", "百岁老人", "🎶", "活到100岁", lambda p: p.get("\u5e74\u9f84",0) >= 100)
 reg("century_plus", "世纪见证者", "\u23f0", "跨过100岁门槛", lambda p: p.get("\u5e74\u9f84",0) >= 100)
 
 # === 基础属性 ===
+_section("attr")
 reg("charisma_50", "讨人喜欢", "\u2b50", "魅力达到50", lambda p: p.get("\u9b45\u529b",0) >= 50)
-reg("happy_50", "开心每一天", "\ud83d\ude0a", "快乐达到50", lambda p: p.get("\u5feb\u4e50",0) >= 50)
-reg("first_gold", "第一桶金", "\ud83e\udd47", "财富达到100", lambda p: p.get("\u8d22\u5bcc",0) >= 100)
+reg("happy_50", "开心每一天", "😊", "快乐达到50", lambda p: p.get("\u5feb\u4e50",0) >= 50)
+reg("first_gold", "第一桶金", "🥇", "财富达到100", lambda p: p.get("\u8d22\u5bcc",0) >= 100)
 reg("all_attr_100", "全能超人", "🏏", "所有属性达到一定水平", lambda p: all(p.get(a,50) >= __import__("sys").modules["game_engine_base"].ATTR_NATURAL_CAPS.get(a,100)*0.5 for a in ["体力","智力","魅力","财富","快乐","健康","意志力","人脉"]))
 
 # === 学历等级成就 ===
-reg("graduate_high", "高中毕业", "\ud83c\udf97", "完成高中学业", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 1)
-reg("graduate_college", "大学毕业", "\ud83c\udf97", "完成大学学业", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 2)
-reg("graduate_master", "硕士毕业", "\ud83c\udf97", "获得硕士学位", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 3)
-reg("graduate_phd", "博士毕业", "\ud83c\udf97", "获得博士学位", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 4)
+_section("attr")
+reg("graduate_high", "高中毕业", "🎗", "完成高中学业", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 1)
+reg("graduate_college", "大学毕业", "🎗", "完成大学学业", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 2)
+reg("graduate_master", "硕士毕业", "🎗", "获得硕士学位", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 3)
+reg("graduate_phd", "博士毕业", "🎗", "获得博士学位", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 4)
 
 # === 财富成就 ===
-reg("car_owner", "有车一族", "\ud83d\ude9b", "财富达到100", lambda p: p.get("\u8d22\u5bcc",0) >= 100)
-reg("real_estate", "买房了", "\ud83c\udf54", "财富达到300", lambda p: p.get("\u8d22\u5bcc",0) >= 300)
-reg("savings_500", "小有积蓄", "\ud83c\udf5f", "财富达到500", lambda p: p.get("\u8d22\u5bcc",0) >= 500)
-reg("trust_fund", "天降横财", "\ud83c\udf80", "单次获得500以上财富", lambda p: p.get("\u8d22\u5bcc",0) >= 500)
-reg("broke", "破产", "\ud83c\udfb2", "财富降到负数", lambda p: p.get("\u8d22\u5bcc",0) < 0)
+_section("attr")
+reg("car_owner", "有车一族", "🚛", "财富达到100", lambda p: p.get("\u8d22\u5bcc",0) >= 100)
+reg("real_estate", "买房了", "🍔", "财富达到300", lambda p: p.get("\u8d22\u5bcc",0) >= 300)
+reg("savings_500", "小有积蓄", "🍟", "财富达到500", lambda p: p.get("\u8d22\u5bcc",0) >= 500)
+reg("trust_fund", "天降横财", "🎀", "单次获得500以上财富", lambda p: p.get("\u8d22\u5bcc",0) >= 500)
+reg("broke", "破产", "🎲", "财富降到负数", lambda p: p.get("\u8d22\u5bcc",0) < 0)
 
 # === 爱情与社交 ===
-reg("first_love", "初恋", "\ud83d\udc97", "经历初恋事件", lambda p: p.get("\u6709\u914d\u5076",False) or p.get("\u5a5a\u59fb\u5e74\u4efd",0) > 0)
-reg("golden_wedding", "金婚", "\ud83d\udc92", "婚姻维持50年", lambda p: p.get("\u5a5a\u59fb\u5e74\u4efd",0) >= 50 and p.get("\u5feb\u4e50",0) > 0)
-reg("retire", "光荣退休", "\ud83c\udfc4", "活到退休年龄", lambda p: p.get("\u5e74\u9f84",0) >= 60)
+_section("life")
+reg("first_love", "初恋", "💗", "经历初恋事件", lambda p: p.get("\u6709\u914d\u5076",False) or p.get("\u5a5a\u59fb\u5e74\u4efd",0) > 0)
+reg("golden_wedding", "金婚", "💒", "婚姻维持50年", lambda p: p.get("\u5a5a\u59fb\u5e74\u4efd",0) >= 50 and p.get("\u5feb\u4e50",0) > 0)
+reg("retire", "光荣退休", "🏄", "活到退休年龄", lambda p: p.get("\u5e74\u9f84",0) >= 60)
 
 # === 死亡与生存 ===
-reg("die_and_live", "死而复生", "\ud83d\ude4f", "体力归零后被救活", lambda p: p.get("\u4f53\u529b",50) <= 0 and p.get("\u5b58\u6d3b",True))
-reg("vegetable", "植物人", "\ud83c\udf36", "体力归零但存活", lambda p: p.get("\u4f53\u529b",50) <= 0 and p.get("\u5b58\u6d3b",True))
+_section("life")
+reg("die_and_live", "死而复生", "🙏", "体力归零后被救活", lambda p: p.get("\u4f53\u529b",50) <= 0 and p.get("\u5b58\u6d3b",True))
+reg("vegetable", "植物人", "🌶", "体力归零但存活", lambda p: p.get("\u4f53\u529b",50) <= 0 and p.get("\u5b58\u6d3b",True))
 reg("miracle", "医学奇迹", "\u2728", "在健康极低的情况下活到80岁", lambda p: p.get("\u5e74\u9f84",0)>=80 and p.get("\u5065\u5eb7",0)<=20, hidden=True)
-reg("disease_resistant", "百毒不侵", "\ud83d\udee1", "从未生病活到60岁", lambda p: p.get("\u5e74\u9f84",0)>=60 and p.get("\u603b\u751f\u75c5\u6b21\u6570",0)==0, hidden=True)
+reg("disease_resistant", "百毒不侵", "🛡", "从未生病活到60岁", lambda p: p.get("\u5e74\u9f84",0)>=60 and p.get("\u603b\u751f\u75c5\u6b21\u6570",0)==0, hidden=True)
 
 # === 人格与生活方式 ===
-reg("risk_taker", "冒险家", "\ud83c\udf35", "冒险值达到50", lambda p: p.get("\u5192\u9669_\u4fdd\u5b88",0) >= 50)
-reg("cautious", "保守派", "\ud83d\udd1d", "保守值达到50", lambda p: p.get("\u5192\u9669_\u4fdd\u5b88",0) <= -50)
-reg("introvert", "社恐", "\ud83d\ude41", "内向值达到50", lambda p: p.get("\u5916\u5411_\u5185\u5411",0) <= -50)
-reg("extrovert", "社牛", "\ud83c\udf80", "外向值达到50", lambda p: p.get("\u5916\u5411_\u5185\u5411",0) >= 50)
+_section("life")
+reg("risk_taker", "冒险家", "🌵", "冒险值达到50", lambda p: p.get("\u5192\u9669_\u4fdd\u5b88",0) >= 50)
+reg("cautious", "保守派", "🔝", "保守值达到50", lambda p: p.get("\u5192\u9669_\u4fdd\u5b88",0) <= -50)
+reg("introvert", "社恐", "🙁", "内向值达到50", lambda p: p.get("\u5916\u5411_\u5185\u5411",0) <= -50)
+reg("extrovert", "社牛", "🎀", "外向值达到50", lambda p: p.get("\u5916\u5411_\u5185\u5411",0) >= 50)
 
 # === 职业成就 ===
-reg("first_job", "初入职场", "\ud83d\udcbc", "获得第一份正式职业", lambda p: p.get("\u804c\u4e1a\u7b49\u7ea7",0) >= 1 or p.get("\u804c\u4e1a\u58f0\u671b",0) >= 10)
-reg("career_100", "职场巅峰", "\ud83c\udfaf", "职业声望达到100", lambda p: p.get("\u804c\u4e1a\u58f0\u671b",0) >= 100)
-reg("fast_riser", "晋升达人", "\ud83c\udfaf", "连续3年获得晋升", lambda p: p.get("\u6700\u9ad8\u804c\u4e1a\u7b49\u7ea7",0) >= 3)
-reg("industry_elite", "行业精英", "\ud83c\udf1f", "达到职业等级5+", lambda p: p.get("\u6700\u9ad8\u804c\u4e1a\u7b49\u7ea7",0) >= 5)
-reg("career_shifter", "跨界高手", "\ud83d\udd00", "换过3条不同职业路线", lambda p: len(set(p.get("career_history",[]))) >= 3)
-reg("wealth_free", "财富自由", "\ud83d\udcb8", "创业达到最高级", lambda p: p.get("\u521b\u4e1a\u7b49\u7ea7",0) >= 5)
-reg("long_career", "长青生涯", "\ud83c\udf28", "最高职业后活到60岁", lambda p: p.get("\u5e74\u9f84",0)>=60 and p.get("\u6700\u9ad8\u804c\u4e1a","")!="")
-reg("entrepreneur", "创业者", "\ud83d\ude8c", "选择创业>=2次", lambda p: p.get("\u521b\u4e1a\u6b21\u6570",0) >= 2)
-reg("business_3", "连续创业", "\ud83d\ude8c", "创业3次", lambda p: p.get("\u521b\u4e1a\u6b21\u6570",0) >= 3)
-reg("boss", "当老板", "\ud83d\udc48", "创业成功", lambda p: p.get("\u521b\u4e1a\u6b21\u6570",0) >= 1)
+_section("career")
+reg("first_job", "初入职场", "💼", "获得第一份正式职业", lambda p: p.get("\u804c\u4e1a\u7b49\u7ea7",0) >= 1 or p.get("\u804c\u4e1a\u58f0\u671b",0) >= 10)
+reg("career_100", "职场巅峰", "🎯", "职业声望达到100", lambda p: p.get("\u804c\u4e1a\u58f0\u671b",0) >= 100)
+reg("fast_riser", "晋升达人", "🎯", "连续3年获得晋升", lambda p: p.get("\u6700\u9ad8\u804c\u4e1a\u7b49\u7ea7",0) >= 3)
+reg("industry_elite", "行业精英", "🌟", "达到职业等级5+", lambda p: p.get("\u6700\u9ad8\u804c\u4e1a\u7b49\u7ea7",0) >= 5)
+reg("career_shifter", "跨界高手", "🔀", "换过3条不同职业路线", lambda p: len(set(p.get("career_history",[]))) >= 3)
+reg("wealth_free", "财富自由", "💸", "创业达到最高级", lambda p: p.get("\u521b\u4e1a\u7b49\u7ea7",0) >= 5)
+reg("long_career", "长青生涯", "🌨", "最高职业后活到60岁", lambda p: p.get("\u5e74\u9f84",0)>=60 and p.get("\u6700\u9ad8\u804c\u4e1a","")!="")
+reg("entrepreneur", "创业者", "🚌", "选择创业>=2次", lambda p: p.get("\u521b\u4e1a\u6b21\u6570",0) >= 2)
+reg("business_3", "连续创业", "🚌", "创业3次", lambda p: p.get("\u521b\u4e1a\u6b21\u6570",0) >= 3)
+reg("boss", "当老板", "👈", "创业成功", lambda p: p.get("\u521b\u4e1a\u6b21\u6570",0) >= 1)
 
 # === 九大体系成就 ===
-reg("cultivation_first", "灵根觉醒", "\ud83c\udf1d", "踏上修仙之路", lambda p: p.get("main_system")=="cultivation")
+_section("system")
+reg("cultivation_first", "灵根觉醒", "🌝", "踏上修仙之路", lambda p: p.get("main_system")=="cultivation")
 reg("cultivation_5", "筑基有成", "\u4e38", "修仙达到筑基境", lambda p: p.get("main_system")=="cultivation" and p.get("hidden_systems",{}).get("cultivation",{}).get("realm",0)>=1)
-reg("cultivation_10", "金丹大成", "\ud83d\udd1b", "修仙达到金丹境", lambda p: p.get("main_system")=="cultivation" and p.get("hidden_systems",{}).get("cultivation",{}).get("realm",0)>=2)
-reg("vampire_first", "血族初拥", "\ud83e\udde0", "觉醒血族血脉", lambda p: p.get("main_system")=="vampire")
-reg("beast_first", "兽血沸腾", "\ud83d\udc3a", "激活兽化血脉", lambda p: p.get("main_system")=="beast")
-reg("mech_first", "机械改造", "\ud83e\uddbb", "接受机械改造", lambda p: p.get("main_system")=="mech")
-reg("spirit_first", "通灵者", "\ud83d\udc7b", "开启通灵之眼", lambda p: p.get("main_system")=="spirit")
-reg("art_master", "艺术大师", "\ud83c\udfa8", "创作传世之作", lambda p: p.get("main_system")=="art")
-reg("magic_first", "魔力觉醒", "\ud83e\udde9", "觉醒魔法天赋", lambda p: p.get("main_system")=="magic")
-reg("psychic_first", "异能觉醒", "\ud83e\uddec", "觉醒异能", lambda p: p.get("main_system")=="psychic")
-reg("faith_first", "初传福音", "\ud83d\udd4f", "获得第一个信徒", lambda p: p.get("main_system")=="faith")
+reg("cultivation_10", "金丹大成", "🔛", "修仙达到金丹境", lambda p: p.get("main_system")=="cultivation" and p.get("hidden_systems",{}).get("cultivation",{}).get("realm",0)>=2)
+reg("vampire_first", "血族初拥", "🧠", "觉醒血族血脉", lambda p: p.get("main_system")=="vampire")
+reg("beast_first", "兽血沸腾", "🐺", "激活兽化血脉", lambda p: p.get("main_system")=="beast")
+reg("mech_first", "机械改造", "🦻", "接受机械改造", lambda p: p.get("main_system")=="mech")
+reg("spirit_first", "通灵者", "👻", "开启通灵之眼", lambda p: p.get("main_system")=="spirit")
+reg("art_master", "艺术大师", "🎨", "创作传世之作", lambda p: p.get("main_system")=="art")
+reg("magic_first", "魔力觉醒", "🧩", "觉醒魔法天赋", lambda p: p.get("main_system")=="magic")
+reg("psychic_first", "异能觉醒", "🧬", "觉醒异能", lambda p: p.get("main_system")=="psychic")
+reg("faith_first", "初传福音", "🕏", "获得第一个信徒", lambda p: p.get("main_system")=="faith")
 
 # === 道德成就 ===
-reg("evil_morality", "魔王", "\ud83d\udc07", "道德达到-100", lambda p: p.get("\u9053\u5fb7",0) <= -100)
-reg("good_morality", "圣人", "\ud83d\udc07", "道德达到100", lambda p: p.get("\u9053\u5fb7",0) >= 100)
+_section("attr")
+reg("evil_morality", "魔王", "🐇", "道德达到-100", lambda p: p.get("\u9053\u5fb7",0) <= -100)
+reg("good_morality", "圣人", "🐇", "道德达到100", lambda p: p.get("\u9053\u5fb7",0) >= 100)
 
 
 
 # === 体系进阶成就 ===
+_section("system")
 reg("sys_cultivation_3", "筑基修士", "🔮", "修仙达到筑基境以上", lambda p: p.get("hidden_systems",{}).get("cultivation",{}).get("realm",0) >= 2)
 reg("sys_cultivation_5", "元婴大能", "🔮", "修仙达到元婴境", lambda p: p.get("hidden_systems",{}).get("cultivation",{}).get("realm",0) >= 4)
 reg("sys_cultivation_9", "飞升成仙", "🌟", "修仙飞升，超脱凡尘", lambda p: p.get("hidden_systems",{}).get("cultivation",{}).get("realm",0) >= 9)
@@ -117,6 +135,7 @@ reg("sys_faith_5", "圣者", "✝️", "信仰达到圣者阶", lambda p: p.get(
 reg("sys_faith_9", "成神", "🌟", "登临神座", lambda p: p.get("hidden_systems",{}).get("faith",{}).get("realm",0) >= 9)
 
 # === 职业进阶成就 ===
+_section("career")
 reg("career_tech_3", "技术骨干", "💻", "科技路线达到高级工程师", lambda p: p.get("科技等级",0) >= 3)
 reg("career_tech_6", "技术领袖", "💻", "科技路线达到CTO", lambda p: p.get("科技等级",0) >= 6)
 reg("career_biz_3", "营销专家", "📊", "商业路线达到销售经理", lambda p: p.get("商业等级",0) >= 3)
@@ -131,20 +150,22 @@ reg("career_startup_3", "创业新贵", "🚀", "创业达到企业级", lambda 
 reg("career_startup_6", "商业帝国", "🚀", "创业达到商业帝国级", lambda p: p.get("创业等级",0) >= 6)
 
 # === 结局相关成就 ===
+_section("life")
 reg("ending_collector", "百味人生", "🎭", "解锁过3种不同结局", lambda p: len(p.get("已解锁结局", [])) >= 3, hidden=True)
 reg("ng_plus_3", "三世轮回", "🔄", "完成3周目游戏", lambda p: p.get("重开次数", 0) >= 3, hidden=True)
 reg("ng_plus_10", "十世修行", "♾️", "完成10周目游戏", lambda p: p.get("重开次数", 0) >= 10, hidden=True)
 
 # === 融合成就 ===
+_section("system")
 reg("fusion_sys_career", "道器合一", "⚡", "任意体系realm>=6且职业等级>=5", lambda p: (
     sum(1 for s in p.get("hidden_systems",{}).values() if s.get("realm",0) >= 6) >= 1
     and p.get(p.get("当前职业路径","")+"等级",0) >= 5
 ))
 
-ACHIEVEMENT_LIST = list(ACHIEVEMENTS.values())
 
 
 # ===== 交融成就 =====
+_section("system")
 reg("fusion_trigger", "初识交融", "🔗", "触发第一次职业与体系的交融事件",
     lambda p: p.get("已触发交融事件", False))
 reg("fusion_dual", "双修达人", "⚡", "职业等级达Lv4且体系境界达realm5",
@@ -173,3 +194,5 @@ def check_achievements(player, unlocked=None):
         except:
             pass
     return new_ones
+
+ACHIEVEMENT_LIST = list(ACHIEVEMENTS.values())

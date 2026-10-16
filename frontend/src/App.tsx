@@ -60,7 +60,7 @@ export default function App() {
 
   const confirmTalent = async () => {
     try {
-      const n = name.trim() || "\u8def\u4eba";
+      const n = name.trim() || "路人";
       const d = await api.startGame(n, selT.map((t: any) => t.id || t.name));
       setPlayer(d.player); setEvt(d.current_event); setPage("game");
     } catch (e: any) { setMsg(e.message); }
@@ -84,11 +84,11 @@ export default function App() {
     try {
       const d = await api.makeChoice(player, idx, evt);
       setPlayer(d.player);
-      const logEntry = d.result || { age: player["\u5e74\u9f84"], choice: evt.choices?.[idx]?.text || "", event: evt.title || "" };
+      const logEntry = d.result || { age: player["年龄"], choice: evt.choices?.[idx]?.text || "", event: evt.title || "" };
       setLog((p: any[]) => [logEntry, ...p].slice(0, 30));
       const a = await api.advance(d.player, 1);
       setPlayer(a.player);
-      if (!a.player["\u5b58\u6d3b"]) { await showEnd(a.player); return; }
+      if (!a.player["存活"]) { await showEnd(a.player); return; }
       await loadEvt(a.player);
     } catch (e: any) { setMsg(e.message); }
   };
@@ -101,7 +101,7 @@ export default function App() {
       setPage("ending");
       try {
         const es = e.ending || e;
-        await api.submitScore(es.score || 0, p["\u5e74\u9f84"] || 0, es.name || "", "");
+        await api.submitScore(es.score || 0, p["年龄"] || 0, es.name || "", "");
       } catch (_) {}
     } catch (e: any) { setMsg(e.message); }
   };
@@ -115,10 +115,10 @@ export default function App() {
           <h1 style={{ margin: "0 0 8px", fontSize: 28,
             background: "linear-gradient(135deg,#667eea,#764ba2)",
             WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-            \u4eba\u751f\u6a21\u62df\u5668
+            人生模拟器
           </h1>
           <p style={{ fontSize: 13, color: "#888", marginBottom: 20 }}>
-            \u4ece\u51fa\u751f\u5230\u6b7b\u4ea1\uff0c\u6bcf\u4e00\u6b21\u9009\u62e9\u90fd\u5f71\u54cd\u4f60\u7684\u547d\u8fd0\u8f68\u8ff9
+            从出生到死亡，每一次选择都影响你的命运轨迹
           </p>
           {msg && (
             <div style={{ padding: "8px 12px", borderRadius: 6,
@@ -132,46 +132,46 @@ export default function App() {
                   style={{ padding: "8px 20px", borderRadius: 8, border: "none",
                     background: isLogin ? "linear-gradient(135deg,#667eea,#764ba2)" : "transparent",
                     color: isLogin ? "#fff" : "#888", cursor: "pointer", fontSize: 13, fontWeight: "bold" }}>
-                  \u767b\u5f55
+                  登录
                 </button>
                 <button onClick={() => setIsLogin(false)}
                   style={{ padding: "8px 20px", borderRadius: 8, border: "none",
                     background: !isLogin ? "linear-gradient(135deg,#667eea,#764ba2)" : "transparent",
                     color: !isLogin ? "#fff" : "#888", cursor: "pointer", fontSize: 13, fontWeight: "bold" }}>
-                  \u6ce8\u518c
+                  注册
                 </button>
               </div>
-              <input style={S.inp} placeholder="\u7528\u6237\u540d" value={user}
+              <input style={S.inp} placeholder="用户名" value={user}
                 onChange={e => setUser(e.target.value)} />
               <div style={{ height: 8 }} />
-              <input style={S.inp} type="password" placeholder="\u5bc6\u7801" value={pw}
+              <input style={S.inp} type="password" placeholder="密码" value={pw}
                 onChange={e => setPw(e.target.value)} />
               <div style={{ height: 16 }} />
               <button style={{ ...S.btn, width: "100%" }} onClick={doAuth}>
-                {isLogin ? "\u767b\u5f55" : "\u6ce8\u518c"}
+                {isLogin ? "登录" : "注册"}
               </button>
               <div style={{ marginTop: 12, fontSize: 12, color: "#666" }}>
                 <span style={{ cursor: "pointer", color: "#667eea" }}
                   onClick={() => { setGuest(true); setMsg(""); }}>
-                  \u6e38\u5ba2\u6a21\u5f0f
+                  游客模式
                 </span>
               </div>
             </div>
           )}
           {(loggedIn || guest) && (
             <div>
-              <input style={S.inp} placeholder="\u8f93\u5165\u73a9\u5bb6\u540d\u79f0" value={name}
+              <input style={S.inp} placeholder="输入玩家名称" value={name}
                 onChange={e => setName(e.target.value)} />
               <div style={{ height: 12 }} />
               <button style={{ ...S.btn, width: "100%" }} onClick={openTalent}>
-                \u5f00\u59cb\u65b0\u6e38\u620f
+                开始新游戏
               </button>
               {loggedIn && (
                 <div style={{ marginTop: 8 }}>
                   <button style={S.sbtn}
                     onClick={() => { localStorage.removeItem("token"); setLoggedIn(false);
                       setGuest(false); setUser(""); setPw(""); }}>
-                    \u5207\u6362\u8d26\u53f7
+                    切换账号
                   </button>
                 </div>
               )}
@@ -187,10 +187,10 @@ export default function App() {
       <div style={{ ...S.page, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
         <div style={{ ...S.card, width: 600, maxWidth: "100%", maxHeight: "90vh", overflowY: "auto" }}>
           <h2 style={{ margin: "0 0 4px", color: "#fff", fontSize: 20, textAlign: "center" }}>
-            \u62bd\u53d6\u5929\u8d4b (\u9009{maxSelect}\u4e2a)
+            抽取天赋 (选{maxSelect}个)
           </h2>
           <p style={{ fontSize: 12, color: "#888", textAlign: "center", margin: "0 0 16px" }}>
-            \u9009\u62e9\u4f60\u7684\u5929\u8d4b\uff0c\u5f71\u54cd\u4f60\u7684\u4eba\u751f\u8d77\u70b9
+            选择你的天赋，影响你的人生起点
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             {tp.map((t: any, i: number) => {
@@ -203,7 +203,7 @@ export default function App() {
                     background: sel ? "rgba(102,126,234,0.2)" : "rgba(255,255,255,0.04)",
                     border: "1px solid " + (sel ? "#667eea" : "rgba(255,255,255,0.06)"),
                     cursor: "pointer", transition: "all 0.2s" }}>
-                  <div style={{ fontSize: 24 }}>{t.icon || "\u2728"}</div>
+                  <div style={{ fontSize: 24 }}>{t.icon || "✨"}</div>
                   <div style={{ fontSize: 14, fontWeight: "bold", color: rc, marginTop: 4 }}>{t.name}</div>
                   <div style={{ fontSize: 11, color: "#aaa", marginTop: 4, lineHeight: 1.4 }}>{t.desc || ""}</div>
                   <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
@@ -211,19 +211,19 @@ export default function App() {
                       {t.rarity || ""}
                     </span>
                     {sel ? <span style={{ fontSize: 10, color: "#4caf50", padding: "2px 8px", borderRadius: 4, border: "1px solid #4caf50" }}>
-                      \u5df2\u9009\u62e9</span> : null}
+                      已选择</span> : null}
                   </div>
                 </div>
               );
             })}
           </div>
           <div style={{ display: "flex", gap: 10, marginTop: 16, justifyContent: "center" }}>
-            <button style={S.sbtn} onClick={openTalent}>\u91cd\u65b0\u62bd\u53d6</button>
+            <button style={S.sbtn} onClick={openTalent}>重新抽取</button>
             <button style={{ ...S.btn, minWidth: 160 }} onClick={confirmTalent}>
-              {selT.length > 0 ? "\u786e\u5b9a\u9009\u62e9 (" + selT.length + "/" + maxSelect + ")" : "\u786e\u5b9a\u9009\u62e9"}
+              {selT.length > 0 ? "确定选择 (" + selT.length + "/" + maxSelect + ")" : "确定选择"}
             </button>
             <button style={{ ...S.sbtn, color: "#e74c3c", borderColor: "#e74c3c" }}
-              onClick={() => setPage("login")}>\u8fd4\u56de</button>
+              onClick={() => setPage("login")}>返回</button>
           </div>
         </div>
       </div>
@@ -233,13 +233,13 @@ export default function App() {
   if (page === "game") {
     if (!player) {
       return <div style={{ ...S.page, display: "flex", alignItems: "center", justifyContent: "center", color: "#888" }}>
-        \u52a0\u8f7d\u4e2d...
+        加载中...
       </div>;
     }
-    const q = player["\u5b63\u5ea6"] || 0;
+    const q = player["季度"] || 0;
     const ms = player.main_system;
     const sd = ms ? (player.hidden_systems || {})[ms] : null;
-    const seasons = ["\u6625", "\u590f", "\u79cb", "\u51ac"];
+    const seasons = ["春", "夏", "秋", "冬"];
 
     return (
       <div style={{ ...S.page, padding: 16 }}>
@@ -247,23 +247,23 @@ export default function App() {
           {/* Header */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
             <div style={{ fontSize: 18, fontWeight: "bold" }}>
-              {seasons[q] || "\u6625"} \u7b2c{player["\u5e74\u9f84"]}\u5c81 \u7b2c{q + 1}\u5b63\u5ea6
+              {seasons[q] || "春"} 第{player["年龄"]}岁 第{q + 1}季度
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               {loggedIn && <button style={S.sbtn} onClick={async () => {
                 try { const d = await api.listSaves(); setSvs(d.saves || []); setPage("saves"); } catch (_) { }
-              }}>\u5b58\u6863</button>}
+              }}>存档</button>}
               <button style={S.sbtn} onClick={() => {
                 api.getAchievements().then(d => setAch(d.achievements || d || [])).catch(() => { });
                 setPage("achievements");
-              }}>\u6210\u5c31</button>
+              }}>成就</button>
               <button style={S.sbtn} onClick={() => {
                 api.getLeaderboard().then(d => setLb(d.leaderboard || d || [])).catch(() => { });
                 setPage("leaderboard");
-              }}>\u6392\u884c</button>
+              }}>排行</button>
               <button style={S.sbtn} onClick={() => {
                 setPlayer(null); setEvt(null); setEnding(null); setLog([]); setMsg(""); setPage("login");
-              }}>\u9000\u51fa</button>
+              }}>退出</button>
             </div>
           </div>
 
@@ -277,12 +277,12 @@ export default function App() {
           <div style={{ display: "grid", gridTemplateColumns: "200px 1fr 200px", gap: 12, alignItems: "start" }}>
             {/* Left: Attributes */}
             <div style={S.card}>
-              <div style={{ fontSize: 13, fontWeight: "bold", marginBottom: 8, color: "#aaa" }}>\u5c5e\u6027</div>
+              <div style={{ fontSize: 13, fontWeight: "bold", marginBottom: 8, color: "#aaa" }}>属性</div>
               {ALL_ATTRS.map(a => {
                 const v = player[a] || 0;
                 return (
                   <div key={a} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3, fontSize: 12 }}>
-                    <span>{AICON[a] || "\u2753"}</span>
+                    <span>{AICON[a] || "❓"}</span>
                     <span style={{ minWidth: 36, color: "#999", fontSize: 11 }}>{a}</span>
                     <div style={{ flex: 1, height: 5, background: "rgba(255,255,255,0.08)", borderRadius: 3, overflow: "hidden" }}>
                       <div style={{
@@ -297,7 +297,7 @@ export default function App() {
               <div style={{ textAlign: "center", marginTop: 4 }}>
                 <span style={{ fontSize: 10, color: "#667eea", cursor: "pointer" }}
                   onClick={() => setShowDerived(!showDerived)}>
-                  {showDerived ? "\u25bc \u6536\u8d77\u6d3e\u751f" : "\u25b2 \u5c55\u5f00\u6d3e\u751f"}
+                  {showDerived ? "▼ 收起派生" : "▲ 展开派生"}
                 </span>
               </div>
               {showDerived && (
@@ -306,7 +306,7 @@ export default function App() {
                     const v = player[a] || 0;
                     return (
                       <div key={a} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3, fontSize: 11 }}>
-                        <span>{DICON[a] || "\u2753"}</span>
+                        <span>{DICON[a] || "❓"}</span>
                         <span style={{ minWidth: 40, color: "#777", fontSize: 10 }}>{a}</span>
                         <div style={{ flex: 1, height: 4, background: "rgba(255,255,255,0.06)", borderRadius: 2, overflow: "hidden" }}>
                           <div style={{
@@ -320,12 +320,12 @@ export default function App() {
                   })}
                 </div>
               )}
-              {player["\u5929\u8d4b"] && player["\u5929\u8d4b"].length > 0 && (
+              {player["天赋"] && player["天赋"].length > 0 && (
                 <div style={{ marginTop: 8, borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: 8 }}>
-                  <div style={{ fontSize: 11, color: "#aaa", marginBottom: 4 }}>\u5929\u8d4b</div>
-                  {player["\u5929\u8d4b"].map((t: any, i: number) => (
+                  <div style={{ fontSize: 11, color: "#aaa", marginBottom: 4 }}>天赋</div>
+                  {player["天赋"].map((t: any, i: number) => (
                     <div key={i} style={{ fontSize: 10, color: "#888", marginBottom: 2 }}>
-                      {t.icon || "\u2728"} {t.name || t}
+                      {t.icon || "✨"} {t.name || t}
                     </div>
                   ))}
                 </div>
@@ -335,13 +335,13 @@ export default function App() {
                   background: "rgba(102,126,234,0.1)", borderRadius: 8,
                   border: "1px solid rgba(102,126,234,0.2)" }}>
                   <div style={{ fontSize: 12, color: "#667eea", fontWeight: "bold" }}>
-                    {SYSTEM_ICONS[ms] || "\u2753"} {SYSTEM_NAMES[ms] || ms}
+                    {SYSTEM_ICONS[ms] || "❓"} {SYSTEM_NAMES[ms] || ms}
                   </div>
                   <div style={{ fontSize: 11, color: "#888" }}>
-                    \u5883\u754c: \u7b2c{sd.realm || 0}\u5883
+                    境界: 第{sd.realm || 0}境
                   </div>
                   <div style={{ fontSize: 11, color: "#888" }}>
-                    \u8fdb\u5ea6: {sd.progress || 0}/{((sd.realm || 0) + 1) * 30}
+                    进度: {sd.progress || 0}/{((sd.realm || 0) + 1) * 30}
                   </div>
                 </div>
               )}
@@ -380,25 +380,25 @@ export default function App() {
                 </div>
               ) : (
                 <div style={{ textAlign: "center", padding: 40, color: "#888" }}>
-                  <p>\u52a0\u8f7d\u4e2d...</p>
+                  <p>加载中...</p>
                 </div>
               )}
             </div>
 
             {/* Right: Log */}
             <div style={S.card}>
-              <div style={{ fontSize: 13, fontWeight: "bold", marginBottom: 8, color: "#aaa" }}>\u5386\u7a0b</div>
+              <div style={{ fontSize: 13, fontWeight: "bold", marginBottom: 8, color: "#aaa" }}>历程</div>
               <div style={{ maxHeight: 400, overflowY: "auto", fontSize: 11, color: "#888" }}>
                 {log.slice(0, 30).map((l: any, i: number) => (
                   <div key={i} style={{ padding: "4px 0", borderBottom: "1px solid rgba(255,255,255,0.03)" }}>
                     <span style={{ color: "#666" }}>
-                      {l["\u5e74\u9f84"] == null ? "?" : l["\u5e74\u9f84"]}\u5c81
+                      {l["年龄"] == null ? "?" : l["年龄"]}岁
                     </span>
                     <span style={{ color: "#aaa" }}>
-                      {" "}{(l["\u9009\u62e9"] || "").slice(0, 15)}
-                      {(l["\u9009\u62e9"] || "").length > 15 ? "..." : ""}
+                      {" "}{(l["选择"] || "").slice(0, 15)}
+                      {(l["选择"] || "").length > 15 ? "..." : ""}
                     </span>
-                    <div style={{ color: "#777", fontSize: 10 }}>{l["\u4e8b\u4ef6"] || ""}</div>
+                    <div style={{ color: "#777", fontSize: 10 }}>{l["事件"] || ""}</div>
                   </div>
                 ))}
               </div>
@@ -417,18 +417,18 @@ export default function App() {
       <div style={{ ...S.page, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ ...S.card, width: 440, maxWidth: "90%", textAlign: "center" }}>
           <div style={{ fontSize: 64, marginBottom: 8 }}>{e.icon || "\u{1F3C6}"}</div>
-          <h2 style={{ margin: 0, fontSize: 22, color: "#ffd700" }}>{e.name || "\u4eba\u751f\u7ec8\u7ae0"}</h2>
+          <h2 style={{ margin: 0, fontSize: 22, color: "#ffd700" }}>{e.name || "人生终章"}</h2>
           <div style={{ fontSize: 14, color: "#667eea", fontWeight: "bold", marginTop: 4 }}>
-            \u8bc4\u5206: {e.score || 0} \u5206
+            评分: {e.score || 0} 分
           </div>
           <p style={{ fontSize: 13, color: "#aaa", margin: "12px 0", lineHeight: 1.6 }}>{e.desc || ""}</p>
           <div style={{ fontSize: 12, color: "#888", marginBottom: 12 }}>
-            {e.age_text || ("\u4eab\u5e74 " + (player?.age || player?.["\u5e74\u9f84"] || 0) + " \u5c81")}
+            {e.age_text || ("享年 " + (player?.age || player?.["年龄"] || 0) + " 岁")}
           </div>
           {achList.length > 0 && (
             <div style={{ borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: 12 }}>
               <div style={{ fontSize: 12, color: "#aaa", fontWeight: "bold", marginBottom: 8 }}>
-                \u5df2\u89e3\u9501\u6210\u5c31 ({achList.length})
+                已解锁成就 ({achList.length})
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                 {achList.slice(0, 10).map((a: any, i: number) => (
@@ -443,8 +443,8 @@ export default function App() {
             </div>
           )}
           <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-            <button style={{ ...S.btn, flex: 1 }} onClick={() => setPage("login")}>\u518d\u6765\u4e00\u5c40</button>
-            <button style={S.sbtn} onClick={() => setPage("login")}>\u8fd4\u56de\u4e3b\u9875</button>
+            <button style={{ ...S.btn, flex: 1 }} onClick={() => setPage("login")}>再来一局</button>
+            <button style={S.sbtn} onClick={() => setPage("login")}>返回主页</button>
           </div>
         </div>
       </div>
@@ -459,11 +459,11 @@ export default function App() {
       <div style={{ ...S.page, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ ...S.card, width: 420, maxWidth: "90%", maxHeight: "85vh", overflowY: "auto" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-            <h2 style={{ margin: 0, color: "#fff", fontSize: 18 }}>\u6210\u5c31</h2>
-            <button style={S.sbtn} onClick={() => setPage(player ? "game" : "login")}>\u8fd4\u56de</button>
+            <h2 style={{ margin: 0, color: "#fff", fontSize: 18 }}>成就</h2>
+            <button style={S.sbtn} onClick={() => setPage(player ? "game" : "login")}>返回</button>
           </div>
           <div style={{ fontSize: 10, color: "#888", marginBottom: 12 }}>
-            \u5df2\u89e3\u9501: <strong style={{ color: "#4caf50" }}>{unlockedCount}</strong> / {allCount}
+            已解锁: <strong style={{ color: "#4caf50" }}>{unlockedCount}</strong> / {allCount}
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             {sorted.map((a: any, i: number) => (
@@ -489,11 +489,11 @@ export default function App() {
       <div style={{ ...S.page, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ ...S.card, width: 420, maxWidth: "90%" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-            <h2 style={{ margin: 0, color: "#fff", fontSize: 18 }}>\u6392\u884c\u699c</h2>
-            <button style={S.sbtn} onClick={() => setPage(player ? "game" : "login")}>\u8fd4\u56de</button>
+            <h2 style={{ margin: 0, color: "#fff", fontSize: 18 }}>排行榜</h2>
+            <button style={S.sbtn} onClick={() => setPage(player ? "game" : "login")}>返回</button>
           </div>
           {(!lb || lb.length === 0) ? (
-            <p style={{ textAlign: "center", color: "#888", fontSize: 13, padding: 20 }}>\u6682\u65e0\u6570\u636e</p>
+            <p style={{ textAlign: "center", color: "#888", fontSize: 13, padding: 20 }}>暂无数据</p>
           ) : lb.slice(0, 20).map((e: any, i: number) => (
             <div key={i} style={{ display: "flex", justifyContent: "space-between",
               padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontSize: 12 }}>
@@ -502,9 +502,9 @@ export default function App() {
                 minWidth: 20
               }}>#{i + 1}</span>
               <span style={{ color: "#ccc", flex: 1, marginLeft: 8 }}>
-                {e.username || e.name || "\u672a\u77e5"}
+                {e.username || e.name || "未知"}
               </span>
-              <span style={{ color: "#ffd700", fontWeight: "bold" }}>{e.score || 0} \u5206</span>
+              <span style={{ color: "#ffd700", fontWeight: "bold" }}>{e.score || 0} 分</span>
             </div>
           ))}
         </div>
@@ -517,8 +517,8 @@ export default function App() {
       <div style={{ ...S.page, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ ...S.card, width: 420, maxWidth: "90%" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-            <h2 style={{ margin: 0, color: "#fff", fontSize: 18 }}>\u5b58\u6863\u7ba1\u7406</h2>
-            <button style={S.sbtn} onClick={() => setPage(player ? "game" : "login")}>\u8fd4\u56de</button>
+            <h2 style={{ margin: 0, color: "#fff", fontSize: 18 }}>存档管理</h2>
+            <button style={S.sbtn} onClick={() => setPage(player ? "game" : "login")}>返回</button>
           </div>
           {[1, 2, 3, 4, 5].map(slot => {
             const sv = (svs || []).find((s: any) => s.slot === slot);
@@ -528,12 +528,12 @@ export default function App() {
                 border: "1px solid rgba(255,255,255,0.08)",
                 background: "rgba(255,255,255,0.03)", marginBottom: 8 }}>
                 <div>
-                  <div style={{ fontSize: 13, color: "#ccc", fontWeight: "bold" }}>\u6863\u4f4d {slot}</div>
+                  <div style={{ fontSize: 13, color: "#ccc", fontWeight: "bold" }}>档位 {slot}</div>
                   {sv ? (
                     <div style={{ fontSize: 11, color: "#888" }}>
-                      {sv.player?.name || "\u672a\u77e5"} - {sv.player?.age || 0}\u5c81
+                      {sv.player?.name || "未知"} - {sv.player?.age || 0}岁
                     </div>
-                  ) : <div style={{ fontSize: 11, color: "#666" }}>\u7a7a\u6863</div>}
+                  ) : <div style={{ fontSize: 11, color: "#666" }}>空档</div>}
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
                   {player && (
@@ -542,7 +542,7 @@ export default function App() {
                         try { await api.saveGame(slot, player);
                           const d = await api.listSaves(); setSvs(d.saves || []);
                         } catch (e: any) { setMsg(e.message); }
-                      }}>\u5b58\u6863</button>
+                      }}>存档</button>
                   )}
                   {sv && (
                     <button style={{ ...S.sbtn, fontSize: 10, padding: "4px 10px", color: "#667eea", borderColor: "#667eea" }}
@@ -550,7 +550,7 @@ export default function App() {
                         try { const d = await api.loadSave(slot);
                           if (d?.player) { setPlayer(d.player); setPage("game"); await loadEvt(d.player); }
                         } catch (e: any) { setMsg(e.message); }
-                      }}>\u8bfb\u53d6</button>
+                      }}>读取</button>
                   )}
                 </div>
               </div>

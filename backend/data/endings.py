@@ -132,7 +132,7 @@ ENDINGS = {
     'academic_elite': {
         'id': 'academic_elite',
         'name': '学术精英',
-        'icon': '\ud83c\udf93',
+        'icon': '🎓',
         'desc': '你在学术领域取得了卓越成就，论文被广泛引用，成为学界翘楚。',
         'condition': lambda p: p.get("\u667a\u529b", 0) >= 95 and p.get("\u5b66\u5386", 0) >= 3 and p.get("\u5f53\u524d\u804c\u4e1a\u8def\u5f84", "") in ["\u79d1\u6280", "\u5b66\u672f"],
         'score': 180,
