@@ -1,24 +1,27 @@
-﻿"""Life Simulator - Game Engine Unit Tests"""
+"""Life Simulator - Game Engine Unit Tests"""
 import sys, os, random, pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
 from game_engine import GameEngine
 from career_data import CAREER_PATHS, can_promote, calc_derived_stats
+from game_engine_base import ATTR_NATURAL_CAPS
 
 
 class TestGameEngine:
     """Core engine creation and basic flow"""
 
     def test_create_player(self):
+        random.seed(2026)
         e = GameEngine()
         e.start_new_game("test")
         assert e.player["name"] == "test"
         assert e.player["年龄"] == 0
-        assert e.player["存活"] == True
-        assert e.player["体力"] == 50
-        assert isinstance(e.player["智力"], int) and e.player["智力"] >= 50
-        # 魅力 may vary due to talent effects
-        assert isinstance(e.player["魅力"], int) and e.player["魅力"] > 0
+        assert e.player["存活"] is True
+        # 开局天赋会提供额外属性加成，因此只约束下界与各属性硬上限
+        assert 50 <= e.player["体力"] <= ATTR_NATURAL_CAPS["体力"]
+        assert 50 <= e.player["智力"] <= ATTR_NATURAL_CAPS["智力"]
+        assert 0 < e.player["魅力"] <= ATTR_NATURAL_CAPS["魅力"]
+        assert 0 < e.player["健康"] <= ATTR_NATURAL_CAPS["健康"]
 
     def test_get_event_returns_valid_event(self):
         e = GameEngine()
@@ -199,3 +202,107 @@ class TestDerivedStats:
         assert "创造力" in derived
         assert "抗压阈值" in derived
         assert derived["学术能力"] > 0
+
+
+class TestAttributeSystem:
+    """属性上限与境界加成"""
+
+    ATTRS = ["体力", "智力", "魅力", "财富", "快乐", "健康", "道德", "意志力", "运气", "人脉"]
+
+    def test_enforce_attr_caps_clamps_to_natural_cap(self):
+        from game_engine_base import enforce_attr_caps
+        player = {a: 9999 for a in self.ATTRS}
+        enforce_attr_caps(player)
+        for a in self.ATTRS:
+            assert player[a] == ATTR_NATURAL_CAPS[a], f"{a} 未裁剪到自然上限"
+
+    def test_realm_raises_attribute_caps(self):
+        from game_engine_base import enforce_attr_caps
+        player = {a: 9999 for a in self.ATTRS}
+        player["main_system"] = "cultivation"
+        player["hidden_systems"] = {"cultivation": {"realm": 9}}
+        enforce_attr_caps(player)
+        for a in self.ATTRS:
+            assert player[a] >= ATTR_NATURAL_CAPS[a], f"{a} 低于自然上限"
+        assert player["智力"] > ATTR_NATURAL_CAPS["智力"], "境界未提升属性上限"
+
+    def test_caps_are_positive(self):
+        for attr, cap in ATTR_NATURAL_CAPS.items():
+            assert cap > 0, f"{attr} 上限非法"
+
+
+class TestEndingSystem:
+    """结局判定与评分模型"""
+
+    BASE = {
+        "年龄": 30, "体力": 50, "智力": 50, "魅力": 50, "财富": 50, "快乐": 50,
+        "健康": 50, "道德": 50, "意志力": 50, "人脉": 50, "运气": 50, "存活": False,
+    }
+
+    def _system_player(self):
+        player = dict(self.BASE)
+        player["main_system"] = "cultivation"
+        player["hidden_systems"] = {"cultivation": {"realm": 9}}
+        player["智力"] = 400
+        return player
+
+    def test_determine_ending_returns_valid_dict(self):
+        from data.endings import determine_ending
+        ending = determine_ending(dict(self.BASE))
+        assert isinstance(ending, dict)
+        for key in ("id", "name", "desc", "score", "category"):
+            assert key in ending, f"结局缺少字段 {key}"
+
+    def test_system_player_ending_pool_prioritises_system_endings(self):
+        from data.endings import determine_ending
+        system_ids = {"feisheng", "zouhuorumo", "cultivation_apprentice"}
+        draws = [determine_ending(self._system_player()) for _ in range(200)]
+        hits = sum(1 for e in draws if e.get("id") in system_ids)
+        assert hits >= 100, f"体系结局占比过低: {hits}/200"
+        ids = {e.get("id") for e in draws}
+        assert "die_young" not in ids, "体系玩家不应判定为早逝结局"
+        assert "ordinary_life" not in ids, "体系玩家不应判定为平凡一生"
+
+    def test_score_grows_with_realm(self):
+        from data.endings import ENDINGS, calculate_score
+        ending = ENDINGS["feisheng"]
+        low = dict(self.BASE, main_system="cultivation")
+        low["hidden_systems"] = {"cultivation": {"realm": 1}}
+        high = dict(self.BASE, main_system="cultivation")
+        high["hidden_systems"] = {"cultivation": {"realm": 9}}
+        assert calculate_score(high, ending) > calculate_score(low, ending)
+
+
+class TestPersistence:
+    """存档序列化往返"""
+
+    def test_to_dict_from_dict_roundtrip(self):
+        random.seed(11)
+        engine = GameEngine()
+        engine.start_new_game("roundtrip")
+        engine.get_event()
+        engine.make_choice(0)
+        engine.advance_age(quarters=2)
+        restored = GameEngine.from_dict(engine.to_dict())
+        assert set(restored.player.keys()) == set(engine.player.keys())
+        for key, value in engine.player.items():
+            assert restored.player[key] == value, f"{key} 往返后不一致"
+
+
+class TestFusionSystem:
+    """职业与体系交融数据完整性"""
+
+    def test_fusion_data_integrity(self):
+        from fusion_data import FUSION_EVENTS, FUSION_ENDINGS
+        assert len(FUSION_EVENTS) == 20
+        assert len(FUSION_ENDINGS) == 6
+        for ev in FUSION_EVENTS:
+            assert "id" in ev and "title" in ev
+            assert isinstance(ev.get("choices"), list) and ev["choices"]
+
+    def test_fusion_endings_have_required_fields(self):
+        from fusion_data import FUSION_ENDINGS
+        for eid, ending in FUSION_ENDINGS.items():
+            assert ending.get("id") == eid
+            for key in ("name", "desc", "score"):
+                assert key in ending, f"{eid} 缺少 {key}"
