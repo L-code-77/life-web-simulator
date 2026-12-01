@@ -87,7 +87,8 @@ def get_system_secondary_attr(system_id):
 
 
 
-    """更新体系资源值 - 基于核心属性计算"""
+def update_system_resource(player):
+    """更新体系资源值 - 基于核心属性计算（已有资源不覆盖）"""
     main = player.get("main_system")
     if not main:
         return
@@ -99,6 +100,8 @@ def get_system_secondary_attr(system_id):
     main_attr = player.get(s["main_attr"], 50)
     sec_attr = player.get(s["secondary_attr"], 50)
     res_key = s["resource_key"]
+    if res_key in player:
+        return
     
     # 资源值 = 主属性 * 0.6 + 次属性 * 0.4
     resource_value = int(main_attr * 0.6 + sec_attr * 0.4)
@@ -106,6 +109,7 @@ def get_system_secondary_attr(system_id):
 
 def update_system_resources(player):
     """更新系统资源：根据体系类型更新相应的资源值"""
+    update_system_resource(player)
     systems = player.get("hidden_systems", {})
     for sys_id, sys_data in systems.items():
         if sys_id in SYSTEM_DEFINITIONS:

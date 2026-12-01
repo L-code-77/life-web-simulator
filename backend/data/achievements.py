@@ -1,7 +1,10 @@
 # ============================================================
 # 成就系统 (70+ achievements)
 # ============================================================
+import logging
 import sys
+
+logger = logging.getLogger(__name__)
 
 ACHIEVEMENTS = {}
 
@@ -37,10 +40,10 @@ reg("all_attr_100", "全能超人", "🏏", "所有属性达到一定水平", la
 
 # === 学历等级成就 ===
 _section("attr")
-reg("graduate_high", "高中毕业", "🎗", "完成高中学业", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 1)
-reg("graduate_college", "大学毕业", "🎗", "完成大学学业", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 2)
-reg("graduate_master", "硕士毕业", "🎗", "获得硕士学位", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 3)
-reg("graduate_phd", "博士毕业", "🎗", "获得博士学位", lambda p: p.get("\u5b66\u5386\u7b49\u7ea7",0) >= 4)
+reg("graduate_high", "高中毕业", "🎗", "完成高中学业", lambda p: p.get("\u5b66\u5386",0) >= 1)
+reg("graduate_college", "大学毕业", "🎗", "完成大学学业", lambda p: p.get("\u5b66\u5386",0) >= 2)
+reg("graduate_master", "硕士毕业", "🎗", "获得硕士学位", lambda p: p.get("\u5b66\u5386",0) >= 3)
+reg("graduate_phd", "博士毕业", "🎗", "获得博士学位", lambda p: p.get("\u5b66\u5386",0) >= 4)
 
 # === 财富成就 ===
 _section("attr")
@@ -48,7 +51,7 @@ reg("car_owner", "有车一族", "🚛", "财富达到100", lambda p: p.get("\u8
 reg("real_estate", "买房了", "🍔", "财富达到300", lambda p: p.get("\u8d22\u5bcc",0) >= 300)
 reg("savings_500", "小有积蓄", "🍟", "财富达到500", lambda p: p.get("\u8d22\u5bcc",0) >= 500)
 reg("trust_fund", "天降横财", "🎀", "单次获得500以上财富", lambda p: p.get("\u8d22\u5bcc",0) >= 500)
-reg("broke", "破产", "🎲", "财富降到负数", lambda p: p.get("\u8d22\u5bcc",0) < 0)
+reg("broke", "破产", "🎲", "财富归零，身无分文", lambda p: p.get("\u8d22\u5bcc",0) <= 0)
 
 # === 爱情与社交 ===
 _section("life")
@@ -58,8 +61,8 @@ reg("retire", "光荣退休", "🏄", "活到退休年龄", lambda p: p.get("\u5
 
 # === 死亡与生存 ===
 _section("life")
-reg("die_and_live", "死而复生", "🙏", "体力归零后被救活", lambda p: p.get("\u4f53\u529b",50) <= 0 and p.get("\u5b58\u6d3b",True))
-reg("vegetable", "植物人", "🌶", "体力归零但存活", lambda p: p.get("\u4f53\u529b",50) <= 0 and p.get("\u5b58\u6d3b",True))
+reg("die_and_live", "死而复生", "🙏", "历经多次疾病后仍恢复健康", lambda p: p.get("\u603b\u751f\u75c5\u6b21\u6570",0) >= 5 and p.get("\u5065\u5eb7",0) >= 60)
+reg("vegetable", "命悬一线", "🌶", "健康跌至谷底却仍顽强存活", lambda p: p.get("\u5065\u5eb7",50) <= 10 and p.get("\u5b58\u6d3b",True))
 reg("miracle", "医学奇迹", "\u2728", "在健康极低的情况下活到80岁", lambda p: p.get("\u5e74\u9f84",0)>=80 and p.get("\u5065\u5eb7",0)<=20, hidden=True)
 reg("disease_resistant", "百毒不侵", "🛡", "从未生病活到60岁", lambda p: p.get("\u5e74\u9f84",0)>=60 and p.get("\u603b\u751f\u75c5\u6b21\u6570",0)==0, hidden=True)
 
@@ -72,7 +75,7 @@ reg("extrovert", "社牛", "🎀", "外向值达到50", lambda p: p.get("\u5916\
 
 # === 职业成就 ===
 _section("career")
-reg("first_job", "初入职场", "💼", "获得第一份正式职业", lambda p: p.get("\u804c\u4e1a\u7b49\u7ea7",0) >= 1 or p.get("\u804c\u4e1a\u58f0\u671b",0) >= 10)
+reg("first_job", "初入职场", "💼", "获得第一份正式职业", lambda p: p.get("\u6700\u9ad8\u804c\u4e1a\u7b49\u7ea7",0) >= 1 or p.get("\u804c\u4e1a\u58f0\u671b",0) >= 10)
 reg("career_100", "职场巅峰", "🎯", "职业声望达到100", lambda p: p.get("\u804c\u4e1a\u58f0\u671b",0) >= 100)
 reg("fast_riser", "晋升达人", "🎯", "连续3年获得晋升", lambda p: p.get("\u6700\u9ad8\u804c\u4e1a\u7b49\u7ea7",0) >= 3)
 reg("industry_elite", "行业精英", "🌟", "达到职业等级5+", lambda p: p.get("\u6700\u9ad8\u804c\u4e1a\u7b49\u7ea7",0) >= 5)
@@ -191,8 +194,8 @@ def check_achievements(player, unlocked=None):
         try:
             if callable(cond) and cond(player):
                 new_ones.append(aid)
-        except:
-            pass
+        except Exception:
+            logger.debug("成就条件求值失败: %s", aid, exc_info=True)
     return new_ones
 
 ACHIEVEMENT_LIST = list(ACHIEVEMENTS.values())

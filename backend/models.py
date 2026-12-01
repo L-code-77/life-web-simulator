@@ -2,7 +2,9 @@ import sqlite3
 import os
 from datetime import datetime
 
-DB_PATH = os.path.join(os.path.dirname(__file__), 'life_simulator.db')
+_DB_DIR = os.environ.get('DB_DIR') or os.path.dirname(os.path.abspath(__file__))
+_DB_NAME = os.environ.get('DB_NAME') or 'life_simulator.db'
+DB_PATH = os.path.join(_DB_DIR, _DB_NAME)
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)

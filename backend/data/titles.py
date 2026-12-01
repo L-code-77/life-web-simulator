@@ -1,3 +1,7 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
 TITLES = {
     # === 1. 成长称号 ===
     "newborn": {"id": "newborn", "name": "初来乍到", "icon": "👶", "category": "成长",
@@ -42,7 +46,7 @@ TITLES = {
                          "desc": "50岁后智力仍增长", "condition": lambda p, _g: p.get("年龄", 0) >= 50 and p.get("智力", 0) > 60,
                          "effect": {"智力": 5}},
     "fitness": {"id": "fitness", "name": "健身达人", "icon": "💪", "category": "人生",
-                "desc": "体力≥80持续20年", "condition": lambda p, _g: p.get("体力", 0) >= 80 and p.get("年龄", 0) >= 40,
+                "desc": "40岁后体力仍≥80", "condition": lambda p, _g: p.get("体力", 0) >= 80 and p.get("年龄", 0) >= 40,
                 "effect": {"体力": 10}},
     "self_made": {"id": "self_made", "name": "白手起家", "icon": "💰", "category": "人生",
                   "desc": "财富从低到高", "condition": lambda p, _g: p.get("财富", 0) >= 130,
@@ -51,7 +55,7 @@ TITLES = {
               "desc": "运气≥80", "condition": lambda p, _g: p.get("运气", 0) >= 55,
               "effect": {"运气": 10}},
     "peaceful": {"id": "peaceful", "name": "心灵平静", "icon": "🧘", "category": "人生",
-                 "desc": "快乐≥80持续20年", "condition": lambda p, _g: p.get("快乐", 0) >= 80 and p.get("年龄", 0) >= 40,
+                 "desc": "40岁后快乐仍≥80", "condition": lambda p, _g: p.get("快乐", 0) >= 80 and p.get("年龄", 0) >= 40,
                  "effect": {"意志力": 20}},
     "traveler": {"id": "traveler", "name": "世界公民", "icon": "🌍", "category": "人生",
                  "desc": "旅行次数≥5", "condition": lambda p, _g: p.get("旅行次数", 0) >= 5,
@@ -65,16 +69,17 @@ TITLES = {
 
     # === 3. 业力称号 ===
     "karma_good": {"id": "karma_good", "name": "福德深厚", "icon": "🌟", "category": "业力",
-                   "desc": "善业≥300", "condition": lambda p, _g: p.get("道德", 0) >= 50 and p.get("运气", 0) >= 30,
+                   "desc": "道德≥50且运气≥30", "condition": lambda p, _g: p.get("道德", 0) >= 50 and p.get("运气", 0) >= 30,
                    "effect": {"运气": 15}},
     "karma_evil": {"id": "karma_evil", "name": "恶贯满盈", "icon": "👹", "category": "业力",
                    "desc": "恶业≤-300", "condition": lambda p, _g: p.get("恶业", 0) <= -300,
                    "effect": {"体力": 20}},
     "karma_balance": {"id": "karma_balance", "name": "了却因果", "icon": "⚖️", "category": "业力",
-                      "desc": "业力总分在±10以内", "condition": lambda p, _g: abs(p.get("业力总分", 0)) <= 10 and p.get("道德", 25) >= 50,
+                      "desc": "30岁后道德≥60且业力趋于平衡",
+                      "condition": lambda p, _g: p.get("年龄", 0) >= 30 and abs(p.get("业力总分", 0)) <= 10 and p.get("道德", 25) >= 60,
                       "effect": {"意志力": 20}},
     "redeemed": {"id": "redeemed", "name": "浪子回头", "icon": "🔄", "category": "业力",
-                 "desc": "恶业≥200后归零", "condition": lambda p, _g: p.get("恶业", 0) >= -50 and p.get("道德", 0) > 100,
+                 "desc": "曾造恶业，最终以善行洗刷", "condition": lambda p, _g: p.get("恶业", 0) <= -100 and p.get("道德", 0) >= 60,
                  "effect": {"道德": 20}},
 
     # === 4. 隐藏体系称号 ===
@@ -108,7 +113,7 @@ TITLES = {
 
     # === 5. 冒险称号 ===
     "explorer": {"id": "explorer", "name": "探索者", "icon": "🔍", "category": "冒险_保守",
-                 "desc": "触发10次隐藏事件", "condition": lambda p, _g: p.get("冒险次数", 0) >= 10,
+                 "desc": "经历10次冒险或奇遇", "condition": lambda p, _g: p.get("冒险次数", 0) >= 10,
                  "effect": {"运气": 10}},
     "risk_taker": {"id": "risk_taker", "name": "冒险王", "icon": "🏔️", "category": "冒险_保守",
                    "desc": "冒险_保守 >= 50", "condition": lambda p, _g: p.get("冒险_保守", 0) >= 50,
@@ -170,16 +175,16 @@ TITLES = {
 
     # === 9. 属性巅峰称号 ===
     "genius_t": {"id": "genius_t", "name": "绝世天才", "icon": "🧠", "category": "巅峰",
-                "desc": "智力达到150", "condition": lambda p, _g: p.get("智力", 0) >= 80,
+                "desc": "智力达到150", "condition": lambda p, _g: p.get("智力", 0) >= 150,
                 "effect": {"智力": 20}},
     "beauty_t": {"id": "beauty_t", "name": "倾国倾城", "icon": "💃", "category": "巅峰",
-                "desc": "魅力达到150", "condition": lambda p, _g: p.get("魅力", 0) >= 85,
+                "desc": "魅力达到150", "condition": lambda p, _g: p.get("魅力", 0) >= 150,
                 "effect": {"魅力": 20}},
     "hunk_t": {"id": "hunk_t", "name": "健身冠军", "icon": "💪", "category": "巅峰",
-              "desc": "体力达到150", "condition": lambda p, _g: p.get("体力", 0) >= 105,
+              "desc": "体力达到150", "condition": lambda p, _g: p.get("体力", 0) >= 150,
               "effect": {"体力": 20}},
     "happy_god_t": {"id": "happy_god_t", "name": "快乐神仙", "icon": "😄", "category": "巅峰",
-                   "desc": "快乐达到150", "condition": lambda p, _g: p.get("快乐", 0) >= 75,
+                   "desc": "快乐达到150", "condition": lambda p, _g: p.get("快乐", 0) >= 150,
                    "effect": {"快乐": 20}},
     "will_god_t": {"id": "will_god_t", "name": "钢铁意志", "icon": "🔥", "category": "巅峰",
                   "desc": "意志力达到150", "condition": lambda p, _g: p.get("意志力", 0) >= 150,
@@ -190,7 +195,7 @@ TITLES = {
                    "desc": "职业声望达到80", "condition": lambda p, _g: p.get("职业声望", 0) >= 80,
                    "effect": {"职业声望": 10}},
     "ceo_t": {"id": "ceo_t", "name": "CEO", "icon": "👑", "category": "职业声望",
-             "desc": "职业声望达到200", "condition": lambda p, _g: p.get("职业声望", 0) >= 200,
+             "desc": "职业声望达到100", "condition": lambda p, _g: p.get("职业声望", 0) >= 100,
              "effect": {"职业声望": 30}},
 
     # === 11. 命运称号 ===
@@ -203,20 +208,20 @@ TITLES = {
 
     # === 12. 趣味称号 ===
     "foodie_t": {"id": "foodie_t", "name": "美食家", "icon": "😋", "category": "趣味",
-                "desc": "快乐超过100", "condition": lambda p, _g: p.get("快乐", 0) >= 70,
+                "desc": "快乐达到100", "condition": lambda p, _g: p.get("快乐", 0) >= 100,
                 "effect": {"快乐": 5}},
     "lazy_bones_t": {"id": "lazy_bones_t", "name": "懒骨头", "icon": "🦥", "category": "趣味",
                     "desc": "体力低于20", "condition": lambda p, _g: p.get("体力", 0) <= 20,
                     "effect": {"快乐": 3}},
     "night_owl_t": {"id": "night_owl_t", "name": "夜猫子", "icon": "🦉", "category": "趣味",
-                   "desc": "熬夜次数超过50次", "condition": lambda p, _g: len(p.get("选择记录", [])) > 50,
+                   "desc": "完成超过50次人生选择", "condition": lambda p, _g: len(p.get("选择记录", [])) > 50,
                    "effect": {"意志力": 3}},
-    "tech_guru": {"id": "tech_guru", "name": "技术大神", "icon": "💻", "desc": "科技路线达到高级工程师", "condition": lambda p, _g: p.get("当前职业路径")=="科技" and p.get("科技等级",0)>=3, "effect": {"智力": 5}},
-    "biz_elite": {"id": "biz_elite", "name": "商业精英", "icon": "💰", "desc": "商业路线达到销售经理", "condition": lambda p, _g: p.get("当前职业路径")=="商业" and p.get("商业等级",0)>=2, "effect": {"魅力": 5}},
-    "creative_star": {"id": "creative_star", "name": "创意新星", "icon": "🎨", "desc": "创意路线达到高级设计师", "condition": lambda p, _g: p.get("当前职业路径")=="创意" and p.get("创意等级",0)>=3, "effect": {"快乐": 5}},
-    "public_servant": {"id": "public_servant", "name": "人民公仆", "icon": "🏛️", "desc": "公务员路线达到正科", "condition": lambda p, _g: p.get("当前职业路径")=="公务员" and p.get("公务员等级",0)>=2, "effect": {"道德": 5}},
-    "sports_star": {"id": "sports_star", "name": "体育健将", "icon": "🏆", "desc": "体育路线达到省队", "condition": lambda p, _g: p.get("当前职业路径")=="体育" and p.get("体育等级",0)>=2, "effect": {"体力": 5}},
-    "startup_pioneer": {"id": "startup_pioneer", "name": "创业先锋", "icon": "🚀", "desc": "创业达到工作室", "condition": lambda p, _g: p.get("当前职业路径")=="创业" and p.get("创业等级",0)>=1, "effect": {"财富": 20}},
+    "tech_guru": {"id": "tech_guru", "name": "技术大神", "icon": "💻", "category": "职业", "desc": "科技路线达到高级工程师", "condition": lambda p, _g: p.get("当前职业路径")=="科技" and p.get("科技等级",0)>=3, "effect": {"智力": 5}},
+    "biz_elite": {"id": "biz_elite", "name": "商业精英", "icon": "💰", "category": "职业", "desc": "商业路线达到销售经理", "condition": lambda p, _g: p.get("当前职业路径")=="商业" and p.get("商业等级",0)>=2, "effect": {"魅力": 5}},
+    "creative_star": {"id": "creative_star", "name": "创意新星", "icon": "🎨", "category": "职业", "desc": "创意路线达到高级设计师", "condition": lambda p, _g: p.get("当前职业路径")=="创意" and p.get("创意等级",0)>=3, "effect": {"快乐": 5}},
+    "public_servant": {"id": "public_servant", "name": "人民公仆", "icon": "🏛️", "category": "职业", "desc": "公务员路线达到正科", "condition": lambda p, _g: p.get("当前职业路径")=="公务员" and p.get("公务员等级",0)>=2, "effect": {"道德": 5}},
+    "sports_star": {"id": "sports_star", "name": "体育健将", "icon": "🏆", "category": "职业", "desc": "体育路线达到省队", "condition": lambda p, _g: p.get("当前职业路径")=="体育" and p.get("体育等级",0)>=2, "effect": {"体力": 5}},
+    "startup_pioneer": {"id": "startup_pioneer", "name": "创业先锋", "icon": "🚀", "category": "职业", "desc": "创业达到工作室", "condition": lambda p, _g: p.get("当前职业路径")=="创业" and p.get("创业等级",0)>=1, "effect": {"财富": 20}},
 
     # === 6. 交融称号 ===
     "fusion_tech_seer": {"id": "fusion_tech_seer", "name": "数字飞升者", "icon": "💻", "category": "交融",
@@ -244,7 +249,7 @@ def check_titles(player):
     titles_earned = []
     existing = player.get('已获得称号', [])
     # Snapshot attrs before any title effects to prevent chain-trigger
-    snapshot = {k: player.get(k, 50) for k in ["体力","智力","魅力","财富","快乐","健康","道德","意志力","人脉","运气","学识","职业声望"]}
+    snapshot = {k: player.get(k, 50) for k in ["体力","智力","魅力","财富","快乐","健康","道德","意志力","人脉","运气","学历","职业声望"]}
     for tid, tdata in TITLES.items():
         try:
             cond = tdata.get('condition', None)
@@ -257,9 +262,11 @@ def check_titles(player):
             p_check.update(snapshot)
             if cond(p_check, None):
                 titles_earned.append(tid)
-                apply_title_effects(player, tid)
-        except:
-            pass
+                # 已死亡的角色不再结算属性奖励，避免尸体属性被称号重新抬高
+                if player.get('存活', True):
+                    apply_title_effects(player, tid)
+        except Exception:
+            logger.debug("称号条件求值失败: %s", tid, exc_info=True)
     return titles_earned
 
 

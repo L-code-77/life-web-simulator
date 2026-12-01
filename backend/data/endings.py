@@ -1,3 +1,7 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
 # ============================================================
 # 结局系统
 # ============================================================
@@ -26,9 +30,20 @@ ENDINGS = {
         'name': '商界精英',
         'icon': '🏆',
         'desc': '白手起家，打造了一个商业帝国。',
-        'condition': lambda p: p["财富"] >= 120 and (p.get("最高职业等级", 0) >= 3 or p.get("创业次数", 0) >= 2),
+        'condition': lambda p: p["财富"] >= 120 and ((p.get("当前职业路径", "") in ["商业", "创业"] and p.get("最高职业等级", 0) >= 3) or p.get("创业次数", 0) >= 2),
         'score': 250,
-        'category': 'business'
+        'category': 'business',
+        'tier': 'career'
+    },
+    'civil_servant': {
+        'id': 'civil_servant',
+        'name': '人民公仆',
+        'icon': '🏛️',
+        'desc': '从基层科员一路走到部级岗位，你把一生献给了公共事务，也在制度与民生之间留下了自己的印记。',
+        'condition': lambda p: p.get("当前职业路径") == "公务员" and p.get("最高职业等级", 0) >= 5,
+        'score': 180,
+        'category': 'government',
+        'tier': 'career'
     },
     'artistic_life': {
         'id': 'artistic_life',
@@ -125,7 +140,7 @@ ENDINGS = {
         'name': '科学先驱',
         'icon': '🔬',
         'desc': '你的科学发现改变了世界。',
-        'condition': lambda p: p["智力"] >= 85 and p.get("学历等级", 0) >= 3,
+        'condition': lambda p: p.get("智力", 0) >= 85 and p.get("学历", 0) >= 3,
         'score': 95,
         'category': 'general'
     },
@@ -198,23 +213,16 @@ ENDINGS = {
     'tech_guru': {
         'id': 'tech_guru', 'name': '技术大神', 'icon': '💻',
         'desc': '你在科技领域达到了顶峯，成为了行业内公认的技术大神。',
-        'condition': lambda p: p.get("最高职业等级", 0) >= 4 and p.get("智力", 0) >= 80,
+        'condition': lambda p: p.get("当前职业路径", "") == "科技" and p.get("最高职业等级", 0) >= 4 and p.get("智力", 0) >= 80,
         'score': 220,
         'category': 'tech', 'tier': 'career'
     },
     'creative_genius': {
         'id': 'creative_genius', 'name': '创意天才', 'icon': '🎨',
         'desc': '你的创意改变了行业的面貌，成为了一代设计宗师。',
-        'condition': lambda p: p.get("最高职业等级", 0) >= 3 and p.get("魅力", 0) >= 75,
+        'condition': lambda p: p.get("当前职业路径", "") == "创意" and p.get("最高职业等级", 0) >= 3 and p.get("魅力", 0) >= 75,
         'score': 220,
         'category': 'creative', 'tier': 'career'
-    },
-    'sports_legend': {
-        'id': 'civil_servant', 'name': '人民公仆', 'icon': '🏛️',
-        'desc': '你在公务员岗位上兢兢业业，为人民服务了一生。',
-        'condition': lambda p: p.get("最高职业等级", 0) >= 3 and p.get("道德", 0) >= 60,
-        'score': 220,
-        'category': 'civil_servant', 'tier': 'career'
     },
 # === 体系专属结局 ===
     'mech_god': {
@@ -334,7 +342,7 @@ ENDINGS = {
         'name': '逆袭人生',
         'icon': '🚀',
         'desc': '从一贫如洗到家财万贯，你的逆袭故事激励了无数人。',
-        'condition': lambda p: abs(p.get("累计财富波动", 0)) >= 600 and p.get("最高职业等级",0) >= 1,
+        'condition': lambda p: p.get("财富", 0) >= 500 and p.get("累计财富波动", 0) >= 800 and p.get("最高职业等级", 0) >= 2,
         'score': 250,
         'category': 'general'
     },
@@ -342,17 +350,17 @@ ENDINGS = {
         'id': 'fallen_aristocrat',
         'name': '家道中落',
         'icon': '📉',
-        'desc': '曾经富贵，却因种种原因失去了所有。',
-        'condition': lambda p: p.get("财富", 0) <= -100,
+        'desc': '曾经风光无限，晚年却散尽家财，只剩一身名声。',
+        'condition': lambda p: p.get("财富", 0) <= 10 and p.get("职业声望", 0) >= 60,
         'score': 25,
         'category': 'general'
     },
     'big_family': {
         'id': 'big_family',
-        'name': '儿孙满堂',
+        'name': '天伦之乐',
         'icon': '👨‍👩‍👧‍👦',
-        'desc': '子孙绕膝，享天伦之乐，此生无憾。',
-        'condition': lambda p: p.get("孩子数量", 0) >= 5 and p.get("有配偶", False),
+        'desc': '子女绕膝，伴侣相伴，晚年安宁，此生无憾。',
+        'condition': lambda p: p.get("孩子数量", 0) >= 1 and p.get("有配偶", False) and p.get("年龄", 0) >= 60 and p.get("快乐", 0) >= 70,
         'score': 85,
         'category': 'general'
     },
@@ -415,7 +423,7 @@ ENDINGS = {
         'name': '终身学习者',
         'icon': '📚',
         'desc': '活到老学到老，知识是你一生的追求。',
-        'condition': lambda p: p.get("学历等级", 0) >= 5,
+        'condition': lambda p: p.get("学历", 0) >= 5,
         'score': 80,
         'category': 'general'
     },
@@ -423,18 +431,33 @@ ENDINGS = {
     "creative_master": {"id": "creative_master", "name": "创意大师", "icon": "🎨", "desc": "你的创意改变了行业的美学标准，作品成为教科书级别的经典。", "condition": lambda p: p.get("当前职业路径")=="创意" and p.get("最高职业等级",0)>=5 and p.get("职业声望",0)>=20, "score": 85, "category": "creative", "tier": "career"},
     "sports_legend": {"id": "sports_legend", "name": "体育传奇", "icon": "🏆", "desc": "汗水与荣耀交织的职业生涯，你成为了一个时代的体育符号。", "condition": lambda p: p.get("当前职业路径")=="体育" and p.get("最高职业等级",0)>=5 and p.get("体力",0)>=120, "score": 90, "category": "sports", "tier": "career"},
     "biz_empire": {"id": "biz_empire", "name": "商业帝国", "icon": "🚀", "desc": "白手起家，用智慧和胆识建立了一个横跨多个领域的商业帝国。", "condition": lambda p: p.get("当前职业路径")=="创业" and p.get("最高职业等级",0)>=5 and p.get("财富",0)>=100, "score": 100, "category": "business", "tier": "career"},
-    "slash_youth": {"id": "slash_youth", "name": "斜杠青年", "icon": "🎭", "desc": "多重身份，多样人生。你没有选择一条固定的路，而是活出了无限可能。", "condition": lambda p: (p.get("兼职中",False) or p.get("当前职业路径","")=="") and p.get("最高职业等级",0)<=1 and not p.get("main_system"), "score": 15, "category": "general", "tier": "career"},
+    "slash_youth": {"id": "slash_youth", "name": "斜杠青年", "icon": "🎭", "desc": "多重身份，多样人生。你没有选择一条固定的路，而是活出了无限可能。", "condition": lambda p: (p.get("兼职中",False) or p.get("当前职业路径","")=="") and p.get("最高职业等级",0)<=1 and not p.get("main_system"), "score": 15, "category": "general"},
 }
 
 
 def determine_ending(player_data):
+    # 主动选择飞升/登神的玩家直接进入对应终极结局，不再参与随机池。
+    _asc = player_data.get("ascension_chosen")
+    if _asc and _asc in ENDINGS:
+        return ENDINGS[_asc]
+    # 交融结局优先：高境+高职业的玩家可能已经接受交融事件，
+    # 或在年度结算时累积了待结算标记。拒绝过交融事件的玩家不参与该分支。
+    fusion_id = player_data.get("fusion_ending_chosen")
+    if not fusion_id and not player_data.get("fusion_ending_declined", False):
+        fusion_id = player_data.get("pending_fusion_ending")
+    if fusion_id:
+        from fusion_data import FUSION_ENDINGS
+        fusion_ending = FUSION_ENDINGS.get(fusion_id)
+        if fusion_ending:
+            return dict(fusion_ending, category="fusion", tier="fusion")
+
     endings_met = []
     for eid, ending in ENDINGS.items():
         try:
             if ending["condition"](player_data):
                 endings_met.append(ending)
-        except:
-            pass
+        except Exception:
+            logger.debug("结局条件求值失败: %s", eid, exc_info=True)
     if not endings_met:
         return ENDINGS["ordinary_life"]
     import random
@@ -455,6 +478,14 @@ def determine_ending(player_data):
             career_endings.append(e)
         else:
             general_endings.append(e)
+    # 同一体系/同一职业若有多个条件同时成立，只保留分数最高的那一个。
+    # 否则满境界玩家可能被随机抽回低阶结局（如血祖抽成血族骑士）。
+    if system_endings:
+        _best = max(e.get("score", 0) for e in system_endings)
+        system_endings = [e for e in system_endings if e.get("score", 0) == _best]
+    if career_endings:
+        _best = max(e.get("score", 0) for e in career_endings)
+        career_endings = [e for e in career_endings if e.get("score", 0) == _best]
     # System + Career = same tier 1; General = tier 2
     tier1 = system_endings + career_endings
     tier2 = general_endings
@@ -472,6 +503,11 @@ def determine_ending(player_data):
             pool = tier1
     else:
         pool = tier2
+    if not pool:
+        # A system/career player may have all matched general endings filtered
+        # out by the negative-ending rule above. Fall back instead of leaving
+        # an empty pool for random.choices().
+        pool = tier1 or tier2 or [ENDINGS["ordinary_life"]]
     pool.sort(key=lambda e: e.get("score", 0), reverse=True)
     top3 = pool[:3]
     weights = [max(1, e.get("score", 1)) for e in top3]

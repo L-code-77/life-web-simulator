@@ -25,13 +25,14 @@ class ErrorBoundary extends Component<EBProps, EBState> {
           color: "#666", marginTop: "80px"
         }
       }, [
-        React.createElement("h2", { key: "h", style: {color: "#e74c3c"} }, "???????"),
-        React.createElement("p", { key: "p" }, "?????????"),
+        React.createElement("h2", { key: "h", style: {color: "#e74c3c"} }, "页面遇到了一点问题"),
+        React.createElement("p", { key: "p" }, "请点击下方按钮重新加载。"),
+        React.createElement("p", { key: "e", style: {fontSize: 12, color: "#999", wordBreak: "break-all"} }, this.state.error),
         React.createElement("button", {
           key: "b",
           onClick: () => { this.setState({ hasError: false, error: "" }); window.location.reload(); },
           style: { padding: "8px 24px", marginTop: "16px", cursor: "pointer", background: "#3498db", color: "#fff", border: "none", borderRadius: "4px" }
-        }, "????"),
+        }, "重新加载"),
       ]);
     }
     return this.props.children;

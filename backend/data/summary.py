@@ -5,7 +5,14 @@
 def generate_life_summary(player):
     name = player.get("name", "你")
     age = player.get("年龄", 0)
-    parts = [f"{name}的一生走到了尽头，享年{age}岁。"]
+    # 飞升/交融结局不是“死亡”。待定交融结局在角色死亡时同样会被
+    # determine_ending 采用，因此这里也要覆盖 pending 且未被拒绝的情况。
+    _fusion_pending = (player.get("pending_fusion_ending")
+                       and not player.get("fusion_ending_declined", False))
+    if player.get("ascension_chosen") or player.get("fusion_ending_chosen") or _fusion_pending:
+        parts = [f"{name}在{age}岁完成了此生的终极蜕变，踏入超凡之境。"]
+    else:
+        parts = [f"{name}的一生走到了尽头，享年{age}岁。"]
     
     if age >= 100: parts.append("你见证了整整一个世纪的变迁，是真正的世纪老人。")
     elif age >= 90: parts.append("你度过了漫长的九十余载人生，积累了丰厚的人生智慧。")

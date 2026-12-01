@@ -9,8 +9,8 @@ TALENTS = {
         'rarity': 'SSR',
         'name': '先知',
         'icon': '👁️',
-        'desc': '命运的轨迹在你眼中更加清晰',
-        'effects': {'luck': 15},
+        'desc': '运气+30',
+        'effects': {'luck': 30},
         'unlock_condition': '三周目+',
     },
 
@@ -19,8 +19,8 @@ TALENTS = {
         'rarity': 'SSR',
         'name': '千人千面',
         'icon': '🎭',
-        'desc': '社交场合中魅力提升',
-        'effects': {'charisma': 8},
+        'desc': '魅力+8，社交事件收益提升',
+        'effects': {'charisma': 8, 'social_bonus': 0.3},
         'unlock_condition': '魅力结局×3次',
     },
 
@@ -29,8 +29,8 @@ TALENTS = {
         'rarity': 'SSR',
         'name': '命运宠儿',
         'icon': '🌈',
-        'desc': '运气+90',
-        'effects': {'luck': 90},
+        'desc': '运气+30',
+        'effects': {'luck': 30},
         'unlock_condition': '十周目+',
     },
 
@@ -49,8 +49,8 @@ TALENTS = {
         'rarity': 'SSR',
         'name': '时间支配者',
         'icon': '⏰',
-        'desc': '效率提升，行动更从容',
-        'effects': {'efficiency': 0.2},
+        'desc': '效率极高：每年职业声望+2',
+        'effects': {'efficiency': 0.4},
         'unlock_condition': '解锁全部结局',
     },
 
@@ -59,8 +59,8 @@ TALENTS = {
         'rarity': 'SSR',
         'name': '轮回之主',
         'icon': '🔄',
-        'desc': '死亡后保留更多往世积累',
-        'effects': {'retain_on_death': 0.6},
+        'desc': '往世记忆：开局全属性+10',
+        'effects': {'all_stats': 10},
         'unlock_condition': '五周目+',
     },
 
@@ -78,7 +78,7 @@ TALENTS = {
         'rarity': 'SR',
         'name': '天才',
         'icon': '🧠',
-        'desc': '智力+25，学术事件效果提升',
+        'desc': '智力+25，求学期间每年额外智力+1',
         'effects': {'intelligence': 25, 'academic_certain': True},
     },
 
@@ -87,8 +87,8 @@ TALENTS = {
         'rarity': 'SR',
         'name': '奥运体质',
         'icon': '🏃',
-        'desc': '体力+25，健康上限+20',
-        'effects': {'stamina': 25, 'max_health': 20},
+        'desc': '体力+25，健康+20',
+        'effects': {'stamina': 25, 'health': 20},
     },
 
     '强运': {
@@ -96,7 +96,7 @@ TALENTS = {
         'rarity': 'SR',
         'name': '强运',
         'icon': '🍀',
-        'desc': '正面事件概率×2，负面事件概率÷2',
+        'desc': '好运常伴：每两年运气+1',
         'effects': {'luck_mult': 2},
     },
 
@@ -105,8 +105,8 @@ TALENTS = {
         'rarity': 'SR',
         'name': '豪门继承',
         'icon': '👑',
-        'desc': '财富+500，每回合被动收入+30',
-        'effects': {'wealth': 500, 'passive_income': 30},
+        'desc': '财富+500，每年额外被动收入+3',
+        'effects': {'wealth': 500, 'passive_income_bonus': 0.4},
     },
 
     '钢铁之心': {
@@ -114,7 +114,7 @@ TALENTS = {
         'rarity': 'SR',
         'name': '钢铁之心',
         'icon': '💪',
-        'desc': '意志力+10，快乐和意志力的下降减半',
+        'desc': '意志力+10，低落时快乐与意志力恢复更快',
         'effects': {'willpower': 10, 'happiness_resist': 0.5, 'will_resist': 0.5},
     },
 
@@ -123,8 +123,8 @@ TALENTS = {
         'rarity': 'R',
         'name': '人脉王',
         'icon': '🌐',
-        'desc': '人脉+15',
-        'effects': {'connections': 15, 'connection_decay': 0.5},
+        'desc': '人脉+20，社交事件收益提升',
+        'effects': {'connections': 20, 'social_bonus': 0.15},
     },
 
     '养生达人': {
@@ -132,8 +132,8 @@ TALENTS = {
         'rarity': 'R',
         'name': '养生达人',
         'icon': '🥗',
-        'desc': '健康+10，健康自然恢复+2/年',
-        'effects': {'health': 10, 'health_regen': 2},
+        'desc': '健康+10，每年健康+1',
+        'effects': {'health': 10, 'health_regen': 1},
     },
 
     '商业头脑': {
@@ -141,7 +141,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '商业头脑',
         'icon': '💼',
-        'desc': '投资收益提升30%',
+        'desc': '投资收益更容易兑现',
         'effects': {'investment_bonus': 0.3},
     },
 
@@ -159,7 +159,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '学者',
         'icon': '📚',
-        'desc': '智力+10，学习效率提升',
+        'desc': '智力+10，学习类事件智力+2',
         'effects': {'intelligence': 10, 'study_bonus': 2},
     },
 
@@ -177,7 +177,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '理财大师',
         'icon': '📈',
-        'desc': '被动收入略微提升',
+        'desc': '被动收入提升：每年财富+2',
         'effects': {'passive_income_bonus': 0.3},
     },
 
@@ -186,7 +186,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '社交蝴蝶',
         'icon': '🦋',
-        'desc': '魅力+8，社交事件收益+40%',
+        'desc': '魅力+8，社交事件人脉+3',
         'effects': {'charisma': 8, 'social_bonus': 0.4},
     },
 
@@ -195,7 +195,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '社交达人',
         'icon': '🤝',
-        'desc': '人脉+20，社交事件收益+30%',
+        'desc': '人脉+20，社交事件人脉+2',
         'effects': {'connections': 20, 'social_bonus': 0.3},
     },
 
@@ -204,7 +204,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '神童',
         'icon': '🧒',
-        'desc': '智力+15，童年事件效果提升',
+        'desc': '智力+15，18岁前每年额外智力+1、体力+1',
         'effects': {'intelligence': 15, 'childhood_bonus': 0.5},
     },
 
@@ -213,7 +213,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '编程高手',
         'icon': '💻',
-        'desc': '智力+10，科技工作收益提升',
+        'desc': '智力+10，从事科技工作时每年财富+3',
         'effects': {'intelligence': 10, 'tech_income_bonus': 0.3},
     },
 
@@ -222,8 +222,8 @@ TALENTS = {
         'rarity': 'R',
         'name': '自愈体质',
         'icon': '💚',
-        'desc': '健康+10，疾病恢复速度略微提升',
-        'effects': {'health_regen': 3, 'heal_mult': 2},
+        'desc': '健康+10，每年健康+2，疾病更易康复',
+        'effects': {'health': 10, 'health_regen': 2, 'heal_mult': 2},
     },
 
     '艺术天赋': {
@@ -231,7 +231,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '艺术天赋',
         'icon': '🎨',
-        'desc': '魅力+10，艺术类事件收益翻倍',
+        'desc': '魅力+10，艺术类事件快乐+2',
         'effects': {'charisma': 10, 'art_bonus': 2},
     },
 
@@ -240,7 +240,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '语言天才',
         'icon': '🌍',
-        'desc': '智力+10，留学收益提升',
+        'desc': '智力+10，每年额外智力+1',
         'effects': {'intelligence': 10, 'study_abroad_bonus': 2},
     },
 
@@ -249,7 +249,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '语言天赋',
         'icon': '🗣️',
-        'desc': '智力+8，交流收益提升',
+        'desc': '智力+8，交流时人脉+2',
         'effects': {'intelligence': 8, 'communication_bonus': 0.3},
     },
 
@@ -258,7 +258,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '谈判专家',
         'icon': '🤝',
-        'desc': '薪资谈判收益提升',
+        'desc': '谈判能力强：每年职业声望+2',
         'effects': {'salary_bonus': 0.3},
     },
 
@@ -285,7 +285,7 @@ TALENTS = {
         'rarity': 'R',
         'name': '钢铁意志',
         'icon': '💪',
-        'desc': '快乐下降减半',
+        'desc': '情绪低落时快乐恢复更快',
         'effects': {'happiness_resist': 0.5},
     },
 
@@ -294,8 +294,8 @@ TALENTS = {
         'rarity': 'R',
         'name': '音乐天才',
         'icon': '🎵',
-        'desc': '魅力+12，创意路线收益提升',
-        'effects': {'charisma': 12, 'unlock_artist': True},
+        'desc': '魅力+12，艺术类事件快乐+2',
+        'effects': {'charisma': 12, 'art_bonus': 2},
     },
 
     '音乐细胞': {
@@ -303,8 +303,8 @@ TALENTS = {
         'rarity': 'R',
         'name': '音乐细胞',
         'icon': '🎵',
-        'desc': '魅力+8，创意路线收益提升',
-        'effects': {'charisma': 8, 'unlock_music': True},
+        'desc': '魅力+8，艺术类事件快乐+1',
+        'effects': {'charisma': 8, 'art_bonus': 1},
     },
 
     '快乐': {
@@ -330,7 +330,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '人缘好',
         'icon': '🌟',
-        'desc': '人脉+10，社交事件收益+15%',
+        'desc': '人脉+10，社交事件人脉+1',
         'effects': {'connections': 10, 'social_bonus': 0.15},
     },
 
@@ -339,7 +339,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '会做饭',
         'icon': '🍳',
-        'desc': '快乐+5，财富+3，节省餐饮开支',
+        'desc': '快乐+5，财富+3',
         'effects': {'happiness': 5, 'wealth': 3},
     },
 
@@ -367,7 +367,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '冒险家',
         'icon': '🏔️',
-        'desc': '冒险事件收益略微提升',
+        'desc': '冒险与探索带来额外财富',
         'effects': {'adventure_income_bonus': 0.3},
     },
 
@@ -376,7 +376,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '冒险精神',
         'icon': '🏔️',
-        'desc': '奇遇概率提升，冒险收益略微增加',
+        'desc': '探索与冒险事件中智力+2',
         'effects': {'adventure_mult': 1.5},
     },
 
@@ -385,7 +385,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '写作天赋',
         'icon': '✍️',
-        'desc': '智力+5，魅力+5',
+        'desc': '智力+5，魅力+5，阅读写作类事件智力+3',
         'effects': {'intelligence': 5, 'charisma': 5, 'culture_bonus': 2},
     },
 
@@ -394,7 +394,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '勤劳',
         'icon': '🐝',
-        'desc': '工作收入+10%',
+        'desc': '工作收入提升：在职时每年财富+3',
         'effects': {'work_income_bonus': 0.1},
     },
 
@@ -421,7 +421,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '善于理财',
         'icon': '🐷',
-        'desc': '财富+5',
+        'desc': '财富+5，每年额外储蓄+3',
         'effects': {'wealth': 5, 'saving_bonus': 0.1},
     },
 
@@ -430,7 +430,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '喜欢阅读',
         'icon': '📖',
-        'desc': '智力+5，阅读类事件效果加倍',
+        'desc': '智力+5，阅读类事件智力+5',
         'effects': {'intelligence': 5, 'reading_bonus': 2},
     },
 
@@ -439,7 +439,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '夜猫子',
         'icon': '🐦',
-        'desc': '夜间活动效率略微提升',
+        'desc': '夜里也能投入：每年智力+1',
         'effects': {'night_bonus': 0.2},
     },
 
@@ -448,7 +448,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '智力',
         'icon': '🔍',
-        'desc': '奇遇概率提升，探索收益增加',
+        'desc': '探索与冒险事件中智力+2',
         'effects': {'adventure_mult': 2},
     },
 
@@ -457,7 +457,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '幸运儿',
         'icon': '🍀',
-        'desc': '运气+5，小概率触发额外奖励',
+        'desc': '运气+5',
         'effects': {'luck': 5},
     },
 
@@ -466,7 +466,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '心灵手巧',
         'icon': '🧵',
-        'desc': '智力+3，魅力+3',
+        'desc': '智力+3，魅力+3，手工制作类事件智力+2',
         'effects': {'intelligence': 3, 'charisma': 3, 'craft_bonus': 2},
     },
 
@@ -475,8 +475,8 @@ TALENTS = {
         'rarity': 'N',
         'name': '手工达人',
         'icon': '🔧',
-        'desc': '智力+5，魅力+5',
-        'effects': {'intelligence': 5, 'charisma': 5},
+        'desc': '智力+5，魅力+5，手工制作类事件智力+2',
+        'effects': {'intelligence': 5, 'charisma': 5, 'craft_bonus': 2},
     },
 
     '拖延症': {
@@ -484,7 +484,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '拖延症',
         'icon': '⏳',
-        'desc': '做事容易拖延，效率降低',
+        'desc': '做事容易拖延：在职时每年职业声望-1',
         'effects': {'efficiency': -0.15},
         'negative': True,
     },
@@ -494,7 +494,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '擅长唱歌',
         'icon': '🎤',
-        'desc': '魅力+5，表演类事件收益+30%',
+        'desc': '魅力+5，表演唱歌类事件快乐+2',
         'effects': {'charisma': 5, 'performance_bonus': 0.3},
     },
 
@@ -503,7 +503,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '方向感好',
         'icon': '🧭',
-        'desc': '探索事件收益提升，旅行效果增加',
+        'desc': '探索事件智力+1、运气+1；每年快乐+2',
         'effects': {'explore_bonus': 0.2, 'travel_bonus': 0.15},
     },
 
@@ -512,7 +512,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '早起鸟',
         'icon': '🌅',
-        'desc': '工作效率略微提升',
+        'desc': '工作效率高：在职时每年职业声望+1',
         'effects': {'efficiency': 0.1},
     },
 
@@ -521,7 +521,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '有车一族',
         'icon': '🚗',
-        'desc': '魅力+3，行动效率提升',
+        'desc': '魅力+3，在职时每年职业声望+1',
         'effects': {'efficiency': 0.15, 'charisma': 3},
     },
 
@@ -530,7 +530,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '理财能手',
         'icon': '📊',
-        'desc': '被动收入略微提升',
+        'desc': '被动收入提升：每年财富+1',
         'effects': {'passive_income_bonus': 0.15},
     },
 
@@ -539,7 +539,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '节俭',
         'icon': '🐷',
-        'desc': '消费略微降低',
+        'desc': '消费更节省：消费类事件财富+5',
         'effects': {'cost_reduction': 0.15},
     },
 
@@ -548,7 +548,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '记忆力好',
         'icon': '🧠',
-        'desc': '智力+5，学习类事件收益+15%',
+        'desc': '智力+5，学习类事件智力+1',
         'effects': {'intelligence': 5, 'study_bonus': 0.15},
     },
 
@@ -557,7 +557,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '路痴',
         'icon': '🧭',
-        'desc': '探索事件收益略微降低',
+        'desc': '探索时容易迷路：智力-1、运气-1',
         'effects': {'explore_penalty': -0.2},
         'negative': True,
     },
@@ -567,7 +567,7 @@ TALENTS = {
         'rarity': 'N',
         'name': '运动神经',
         'icon': '🤸',
-        'desc': '体力+5，体育类事件收益+25%',
+        'desc': '体力+5，体育类事件体力+2',
         'effects': {'stamina': 5, 'sport_bonus': 0.25},
     },
 

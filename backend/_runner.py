@@ -114,7 +114,10 @@ def main():
     log("frontend dist=%s exists=%s" % (FRONTEND, os.path.isdir(FRONTEND)))
 
     threading.Thread(target=open_browser_when_ready, daemon=True).start()
-    app.run(host=HOST, port=PORT, debug=False, use_reloader=False)
+    from waitress import serve
+
+    log("serving with waitress threads=8")
+    serve(app, host=HOST, port=PORT, threads=8, channel_timeout=30)
 
 
 if __name__ == "__main__":

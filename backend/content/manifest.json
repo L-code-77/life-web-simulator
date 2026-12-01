@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "sources": [
+    "events_data.json",
+    "stage_events.json",
+    "system_fallbacks.json"
+  ]
+}

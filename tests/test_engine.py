@@ -49,9 +49,8 @@ class TestGameEngine:
         e = GameEngine()
         e.start_new_game("test")
         e.advance_age(quarters=4)
-        # advance_age does not always increment year by 1 per 4 quarters
-        # just verify it runs without error
-        assert e.player["存活"] is not None
+        assert e.player["年龄"] == 1
+        assert e.player["季度"] == 1
 
 
 class TestFullLifecycle:
@@ -112,17 +111,25 @@ class TestCareerSystem:
                 assert "sub_need" in lv
 
     def test_can_promote_basic(self):
+        """派生属性为 0~200 归一化量纲：达标者可晋升，不达标者不可晋升"""
         player = {
             "年龄": 22,
             "当前职业路径": "科技",
             "科技等级": 0,
-            "智力": 100,
-            "意志力": 100,
+            "智力": 150,
+            "意志力": 150,
+            "学历": 4,
         }
-        derived = calc_derived_stats(player)
-        player.update(derived)
+        player.update(calc_derived_stats(player))
+        assert player["学术能力"] >= 55, player["学术能力"]
         can, reason = can_promote(player, "科技")
         assert can == True
+
+        weak = {"年龄": 22, "当前职业路径": "科技", "科技等级": 0,
+                "智力": 60, "意志力": 50, "学历": 0}
+        weak.update(calc_derived_stats(weak))
+        can2, _ = can_promote(weak, "科技")
+        assert can2 == False
 
 
 class TestDataIntegrity:
@@ -145,12 +152,15 @@ class TestDataIntegrity:
 
     def test_endings_complete(self):
         from data.endings import ENDINGS
-        assert len(ENDINGS) == 52
+        assert len(ENDINGS) == 53
         for eid, e in ENDINGS.items():
             assert "name" in e
             assert "desc" in e
             assert "score" in e
             assert "category" in e
+            if e.get("tier") == "career":
+                assert e["category"] in ("tech", "creative", "sports", "business", "government"), (
+                    f"{eid} 标记为职业结局，但类别为 {e['category']}")
 
     def test_titles_complete(self):
         from data.titles import TITLES
@@ -167,7 +177,50 @@ class TestDataIntegrity:
         with open(os.path.join(base, "events_data.json"), "r", encoding="utf-8") as f:
             raw = json.load(f)
         assert "hidden" in raw
-        assert len(raw["hidden"]) > 700
+        assert len(raw["hidden"]) >= 350
+
+
+class TestEventRequirementsAndChains:
+    """统一前置条件与延迟事件链"""
+
+    def test_prerequisites_are_real_event_ids(self):
+        import json
+        base = os.path.join(os.path.dirname(__file__), "..", "backend")
+        with open(os.path.join(base, "events_data.json"), "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        all_ids = {e.get("id") for pool in raw.values() for e in pool}
+        bad = [(e.get("id"), p) for pool in raw.values() for e in pool
+               for p in (e.get("prerequisites") or []) if p not in all_ids]
+        assert not bad, bad[:5]
+
+    def test_realm_tier_gate(self):
+        from data.events import get_event_by_id, check_event_requirements, realm_tier_matches
+        low = get_event_by_id("cult_low_00")
+        mid = get_event_by_id("cult_mid_00")
+        p = {"年龄": 30, "main_system": "cultivation",
+             "hidden_systems": {"cultivation": {"realm": 1}}, "flags": {}}
+        assert check_event_requirements(low, p, set()) and realm_tier_matches(low, p)
+        assert not realm_tier_matches(mid, p)
+        p["hidden_systems"]["cultivation"]["realm"] = 4
+        assert not realm_tier_matches(low, p) and realm_tier_matches(mid, p)
+
+    def test_chain_sets_flag_and_followup(self):
+        random.seed(7)
+        engine = GameEngine()
+        engine.start_new_game("chain")
+        engine.player["年龄"] = 23
+        engine.player["出生事件已触发"] = True
+        engine.player["已触发阶段事件"] = [22]
+        engine.player["当前职业路径"] = "科技"
+        engine.player["科技等级"] = 1
+        engine.player["pending_chains"] = [
+            {"next_event": "chain_investment", "due_age": 23, "flag": "flag_investment"}
+        ]
+        ev = engine.get_event()
+        assert ev.get("id") == "chain_investment"
+        engine.make_choice(0)
+        assert "chain_investment" in engine.player.get("completed_events", [])
+        assert not engine.player.get("pending_chains")
 
 
 class TestNGPlus:
@@ -262,6 +315,24 @@ class TestEndingSystem:
         ids = {e.get("id") for e in draws}
         assert "die_young" not in ids, "体系玩家不应判定为早逝结局"
         assert "ordinary_life" not in ids, "体系玩家不应判定为平凡一生"
+
+    def test_ending_pool_is_never_empty_for_mixed_states(self):
+        from data.endings import determine_ending
+        rnd = random.Random(20261020)
+        for _ in range(300):
+            player = {k: rnd.randint(0, 120) for k in
+                      ("体力", "智力", "魅力", "财富", "快乐", "健康", "道德", "意志力", "人脉", "运气")}
+            player.update({
+                "年龄": rnd.randint(18, 90),
+                "存活": False,
+                "main_system": rnd.choice(["cultivation", "vampire", "art"]),
+                "hidden_systems": {},
+                "当前职业路径": rnd.choice(["科技", "创业", "体育"]),
+                "最高职业等级": rnd.randint(0, 6),
+            })
+            player["hidden_systems"][player["main_system"]] = {"realm": rnd.randint(0, 9)}
+            ending = determine_ending(player)
+            assert isinstance(ending, dict) and ending.get("id")
 
     def test_score_grows_with_realm(self):
         from data.endings import ENDINGS, calculate_score

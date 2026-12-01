@@ -11,7 +11,16 @@ async function request(path: string, options: any = {}) {
             headers: { ...headers, ...options.headers }
         });
         
-        const data = await res.json();
+        const text = await res.text();
+        let data: any = {};
+        try {
+            data = text ? JSON.parse(text) : {};
+        } catch {
+            // 404/代理错误页可能返回 HTML；不要把它当作 JSON 解析，
+            // 否则浏览器只会抛出难以理解的 “Unexpected token '<'”。
+            throw new Error(res.ok ? '服务器响应格式异常，请刷新页面后重试'
+                                   : '服务器返回了非 JSON 响应 (' + res.status + ')');
+        }
         if (!res.ok) throw new Error(data.error || '请求失败 (' + res.status + ')');
         return data;
     } catch (e: any) {
@@ -26,15 +35,17 @@ export const api = {
     startGame: (name: string, talents?: string[], playthroughStats?: any) =>
         request('/api/game/start', { method: 'POST', body: JSON.stringify({ name, talents, playthrough_stats: playthroughStats }) }),
     getEvent: (player: any) => request('/api/game/event', { method: 'POST', body: JSON.stringify({ player }) }),
-    makeChoice: (player: any, choiceIndex: number, event: any) =>
-        request('/api/game/choose', { method: 'POST', body: JSON.stringify({ player, choice_index: choiceIndex, event }) }),
+    makeChoice: (player: any, choiceIndex: number, eventToken: string) =>
+        request('/api/game/choose', { method: 'POST', body: JSON.stringify({ player, choice_index: choiceIndex, event_token: eventToken }) }),
     advance: (player: any, years: number = 1) =>
         request('/api/game/advance', { method: 'POST', body: JSON.stringify({ player, years }) }),
-    getSummary: async (player: any) => { const res = await fetch(API_BASE+'/api/game/summary', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({player})}); if(!res.ok)throw new Error('summary error'); return res.json(); },
+    getSummary: (player: any) =>
+        request('/api/game/summary', { method: 'POST', body: JSON.stringify({ player }) }),
     getEnding: (player: any) => request('/api/game/ending', { method: 'POST', body: JSON.stringify({ player }) }),
     getTalents: () => request('/api/game/talents'),
     getTalentPool: () => request('/api/game/talent-pool'),
     getTalentPoolNG: (playthrough: number) => request('/api/game/talent-pool-ng', { method: 'POST', body: JSON.stringify({ playthrough }) }),
+    getTitles: () => request('/api/titles'),
     
     register: (username: string, password: string) =>
         request('/api/auth/register', { method: 'POST', body: JSON.stringify({ username, password }) }),
@@ -48,17 +59,10 @@ export const api = {
     deleteSave: (slot: number) => request('/api/game/delete-save', { method: 'POST', body: JSON.stringify({ slot }) }),
     
     getLeaderboard: () => request('/api/leaderboard'),
-    submitScore: (score: number, age: number, ending: string, summary: string) =>
-        request('/api/leaderboard/submit', { method: 'POST', body: JSON.stringify({ score, age, ending, summary }) }),
+    submitScore: (score: number, age: number, ending: string, summary: string, achievements: string[] = [], player?: any, endingId?: string) =>
+        request('/api/leaderboard/submit', { method: 'POST', body: JSON.stringify({ score, age, ending, summary, achievements, player, ending_id: endingId }) }),
     
     getAchievements: () => request('/api/achievements'),
-    getSideEvents: (player: any) => request('/api/game/side-events', { method: 'POST', body: JSON.stringify({ player }) }),
-    handleSideChoice: (player: any, sideIndex: number, choiceIndex: number) =>
-        request('/api/game/side-choose', { method: 'POST', body: JSON.stringify({ player, side_index: sideIndex, choice_index: choiceIndex }) }),
-    skipSideEvents: (player: any) => request('/api/game/side-skip', { method: 'POST', body: JSON.stringify({ player }) }),
-    
-    getPlayerData: (player: any) => request('/api/game/player-data', { method: 'POST', body: JSON.stringify({ player }) }),
     gameLog: (player: any, type: string, data: any = {}) =>
         request('/api/game/log', { method: 'POST', body: JSON.stringify({ player, type, data }) }),
-    listAllTitles: () => request('/api/titles/list'),
 };

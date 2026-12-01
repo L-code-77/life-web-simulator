@@ -4,7 +4,19 @@
 from game_engine_base import *
 from career_data import CAREER_PATHS, CAREER_PATH_NAMES, CAREER_EVENTS, PART_TIME_JOBS, calc_derived_stats
 from fusion_data import get_eligible_fusion_events, apply_fusion_bonus, get_fusion_income_mult, check_fusion_ending, FUSION_ENDINGS
+import copy
 import random
+
+
+def _deep_merge(dst, src):
+    """递归合并字典，用于 hidden_systems 这类嵌套状态的效果。"""
+    for key, value in src.items():
+        if isinstance(value, dict) and isinstance(dst.get(key), dict):
+            _deep_merge(dst[key], value)
+        else:
+            dst[key] = value
+    return dst
+
 
 class GameEngine:
     def __init__(self, player_data=None):
@@ -13,12 +25,48 @@ class GameEngine:
         self._current_event = None
         self._side_events = []
 
+    # ---- 事件冷却：同一事件在窗口期内不重复下发 ----
+    COOLDOWN_NORMAL = 10
+    COOLDOWN_HIDDEN = 8
+    COOLDOWN_CAREER = 6
+    COOLDOWN_REPEATABLE = 3
+
+    def _cooldown_span(self, event):
+        tags = event.get("tags") or []
+        if "high_realm" in tags:
+            return 10
+        if "repeatable" in tags:
+            return self.COOLDOWN_REPEATABLE
+        if "hidden" in tags:
+            return self.COOLDOWN_HIDDEN
+        if "career" in tags or "fusion" in tags:
+            return self.COOLDOWN_CAREER
+        return self.COOLDOWN_NORMAL
+
+    def is_event_cooling(self, event, age=None, span=None):
+        """该事件是否仍处于冷却期"""
+        eid = event.get("id") if isinstance(event, dict) else event
+        if not eid:
+            return False
+        last = (self.player.get("_event_cooldown") or {}).get(eid)
+        if last is None:
+            return False
+        age = self.player.get("年龄", 0) if age is None else age
+        if span is None:
+            span = self._cooldown_span(event)
+        return age - last < span
+
+    def mark_event_used(self, event, age=None):
+        """记录事件最近一次下发年龄"""
+        eid = event.get("id") if isinstance(event, dict) else event
+        if not eid:
+            return
+        age = self.player.get("年龄", 0) if age is None else age
+        self.player.setdefault("_event_cooldown", {})[eid] = age
+
     def start_new_game(self, name="玩家", talents_list=None, playthrough_stats=None):
         self.player = create_player(name)
 
-        # 15% chance for pure normal person mode (no hidden systems)
-        if __import__("os").urandom(1)[0] < 38:
-            self.player["block_hidden"] = True        # Apply NG+ bonuses if provided
         if playthrough_stats:
             from game_engine_base import apply_ng_bonus
             apply_ng_bonus(self.player, playthrough_stats)
@@ -27,6 +75,13 @@ class GameEngine:
         _pt = 0
         if playthrough_stats:
             _pt = playthrough_stats.get('累计重开次数', playthrough_stats.get('playthrough', 0))
+        try:
+            _pt = max(0, int(_pt))
+        except (TypeError, ValueError):
+            _pt = 0
+        _pt = min(_pt, 999)
+        self.player['重开次数'] = _pt
+        self.player['累计重开次数'] = _pt
         if talents_list:
             apply_talents(self.player, talents_list)
         else:
@@ -40,7 +95,7 @@ class GameEngine:
         self.player["精力"] = calculate_energy(self.player)
         return self.player
 
-    def _random_birth_event(self):
+    def _random_birth_event(self, variant_index=None):
         """生成出生事件变体 - 每局游戏第一次事件"""
         variants = [
             {
@@ -110,43 +165,29 @@ class GameEngine:
                 ]
             },
         ]
-        return random.choice(variants)
+        if not isinstance(variant_index, int):
+            variant_index = self.player.get("_pending_birth_index")
+        if not isinstance(variant_index, int) or not 0 <= variant_index < len(variants):
+            variant_index = random.randrange(len(variants))
+            self.player["_pending_birth_index"] = variant_index
+        return variants[variant_index]
 
     def pick_hidden_event(self, age, exclude):
         """从隐藏事件池中选一个可触发的"""
-        from data.events import HIDDEN_EVENTS
+        from data.events import (HIDDEN_EVENTS, check_event_requirements,
+                                 realm_tier_matches)
         from game_engine_base import get_event_system, check_hidden_triggers
-        # 全局体系触发判定：30%概率此局无体系（普通人生）
+        # 全局体系触发判定：一半人生可觉醒体系，另一半保持纯凡人路线
         if not self.player.get("main_system") and "_系统骰子" not in self.player:
             self.player["_系统骰子"] = random.random() < 0.50  # 50%概率可触发体系
         if not self.player.get("main_system") and not self.player.get("_系统骰子", True):
             return None
         pool = []
-        # 未锁定体系时：预计算天赋匹配体系（用于跳过概率检查）
-        p_best_sys = None
-        if not self.player.get("main_system"):
-            talent_names = [t.get("name","") for t in self.player.get("天赋", []) if isinstance(t, dict)]
-            sys_tm = {
-                "cultivation": ["天才","先知","神童"],
-                "vampire": ["倾城之貌","完美基因","天生丽质"],
-                "beast": ["奥运体质","运动健将","钢铁意志","运动达人"],
-                "mech": ["编程高手","学者","天才"],
-                "spirit": ["钢铁之心","钢铁意志","先知"],
-                "art": ["艺术天赋","音乐天才","完美基因","音乐细胞"],
-                "magic": ["先知","语言天赋","天才"],
-                "psychic": ["完美基因","钢铁之心","先知"],
-                "faith": ["社交达人","人脉王","社交蝴蝶"],
-            }
-            best_score = 0
-            for sys_name, sys_talents in sys_tm.items():
-                score = sum(15 for t in sys_talents if t in talent_names)
-                if score > best_score:
-                    best_score = score
-                    p_best_sys = sys_name
-        
+
         for e in HIDDEN_EVENTS:
             eid = e.get("id", "")
-            if eid in exclude: continue
+            if eid in exclude and "repeatable" not in (e.get("tags") or []):
+                continue
             # M3: 未触发体系时，需智力或魅力≥30才有资格触发
             if not self.player.get("main_system"):
                 if self.player.get("智力", 50) < 25 and self.player.get("魅力", 50) < 25:
@@ -154,67 +195,74 @@ class GameEngine:
             min_a = e.get("min_age", 0)
             max_a = e.get("max_age", 200)
             if not (min_a <= age <= max_a): continue
-            # 天赋匹配体系的初始事件：跳过概率检查（确保触发）
-            if p_best_sys:
-                from game_engine_base import get_system_initial_events
-                initial_evs = get_system_initial_events()
-                if eid in initial_evs:
-                    if initial_evs[eid] == p_best_sys:
-                        pool.append(e)  # 匹配：无条件加入
-                    continue  # 不匹配的初始事件：排除（避免被其他体系抢走）
+            _completed = set(self.player.get("completed_events", [])) | set(self.player.get("已见过事件ID", []))
+            if not check_event_requirements(e, self.player, _completed):
+                continue
+            if not realm_tier_matches(e, self.player):
+                continue
+            if self.is_event_cooling(e, age):
+                continue
             if not check_hidden_triggers(self.player, eid, 0): continue
             if self.player.get('switch_cooldown'):
                 ev_sys = get_event_system(eid)
                 if ev_sys and ev_sys == self.player.get('secondary_system'):
                     continue
             pool.append(e)
-        if pool:
-            p = self.player
-            # 未锁定体系时：基于天赋确定性选择首个体系
-            if not p.get("main_system"):
-                talent_names = [t.get("name","") for t in p.get("天赋", []) if isinstance(t, dict)]
-                # 天赋→体系映射（仅用天赋，不用属性——属性会被职业选择扭曲）
-                sys_talent_map = {
-                    "cultivation": ["天才","先知","神童"],
-                    "vampire": ["倾城之貌","完美基因","天生丽质"],
-                    "beast": ["奥运体质","运动健将","钢铁意志","运动达人"],
-                    "mech": ["编程高手","学者","天才"],
-                    "spirit": ["钢铁之心","钢铁意志","先知"],
-                    "art": ["艺术天赋","音乐天才","完美基因","音乐细胞"],
-                    "magic": ["先知","语言天赋","天才"],
-                    "psychic": ["完美基因","钢铁之心","先知"],
-                    "faith": ["社交达人","人脉王","社交蝴蝶"],
-                }
-                # 计算纯天赋分数
-                best_sys = None
-                best_score = 0
-                for sys_name, sys_talents in sys_talent_map.items():
-                    score = sum(15 for t in sys_talents if t in talent_names)
-                    if score > best_score:
-                        best_score = score
-                        best_sys = sys_name
-                # 有匹配天赋时：只选匹配的初始事件
-                if best_sys:
-                    from game_engine_base import get_system_initial_events
-                    initial_evs = get_system_initial_events()
-                    best_initial = [eid for eid, s in initial_evs.items() if s == best_sys]
-                    # 从池中筛选该体系的初始事件
-                    sys_pool = [e for e in pool if e.get("id","") in best_initial]
-                    if sys_pool:
-                        return random.choice(sys_pool)
-            
-            # 已有体系或天赋不匹配时：加权随机
-            best_sys = p.get("main_system")
+        if not pool:
+            return None
+        # 已锁定体系：每回合 40% 放行，避免体系事件在开局数年内被一次性抽空
+        if self.player.get("main_system") and random.random() > 0.40:
+            return None
+
+        best_sys = self.player.get("main_system")
+        if not best_sys:
+            # 未锁定：按体系归一化权重，让九个体系的觉醒机会均等
+            sys_totals = {}
+            for e in pool:
+                _s = get_event_system(e.get("id", "")) or "_other"
+                sys_totals[_s] = sys_totals.get(_s, 0.0) + e.get("weight", 5)
+            weights = []
+            for e in pool:
+                _s = get_event_system(e.get("id", "")) or "_other"
+                w = e.get("weight", 5) / max(sys_totals.get(_s, 1.0), 1e-6)
+                weights.append(w)
+        else:
             weights = []
             for e in pool:
                 w = e.get("weight", 5)
-                if best_sys:
-                    ev_sys = get_event_system(e.get("id",""))
-                    if ev_sys == best_sys:
-                        w *= 5
+                if get_event_system(e.get("id", "")) == best_sys:
+                    w *= 3
                 weights.append(w)
-            return random.choices(pool, weights=weights, k=1)[0]
-        return None
+        return random.choices(pool, weights=weights, k=1)[0]
+
+    # 高境界体系模板：同一模板整轮只用一次；全部用过后需间隔 15 年才可复用最久未用者
+    SYSTEM_ICONS = {"cultivation": "永生", "vampire": "血族", "beast": "兽化",
+                    "mech": "机械", "spirit": "通灵", "art": "艺术",
+                    "magic": "魔法", "psychic": "异能", "faith": "信仰"}
+
+    def _pick_system_fallback(self, main_sys, sys_data, age):
+        if not main_sys:
+            return None
+        from data.events import SYSTEM_FALLBACK_TEMPLATES
+        from content.loader import render_system_fallbacks
+        sys_name = sys_data.get("name", main_sys)
+        icon = self.SYSTEM_ICONS.get(main_sys, "🌟")
+        realm_now = sys_data.get("realm", 5)
+        prog_scale = 20 + max(0, realm_now - 5) * 8
+        events = render_system_fallbacks(
+            SYSTEM_FALLBACK_TEMPLATES, main_sys, icon, sys_name, prog_scale)
+        if not events:
+            return None
+        used = self.player.get("_fallback_used") or {}
+        fresh = [e for e in events if e.get("id") not in used]
+        if fresh:
+            return copy.deepcopy(random.choice(fresh))
+        reusable = [e for e in events
+                    if age - used.get(e.get("id"), -9999) >= 15]
+        if not reusable:
+            return None
+        oldest = min(reusable, key=lambda e: used.get(e.get("id"), -9999))
+        return copy.deepcopy(oldest)
 
     def _should_trigger_hidden(self, age, hidden_event):
         # Check if a hidden event should trigger
@@ -224,12 +272,18 @@ class GameEngine:
         if not eid:
             return False
         from game_engine_base import check_hidden_triggers
+        from data.events import check_event_requirements, realm_tier_matches
         try:
             min_a = hidden_event.get("min_age", 0)
             max_a = hidden_event.get("max_age", 200)
             if age < min_a or age > max_a:
                 return False
             if eid in self.player.get("completed_events", []):
+                return False
+            _completed = set(self.player.get("completed_events", [])) | set(self.player.get("已见过事件ID", []))
+            if not check_event_requirements(hidden_event, self.player, _completed):
+                return False
+            if not realm_tier_matches(hidden_event, self.player):
                 return False
             result = check_hidden_triggers(self.player, eid, 0)
             if not result:
@@ -243,32 +297,33 @@ class GameEngine:
     def get_event(self):
         """获取主要事件"""
         from data.events import get_random_event
+        if not self.player.get("存活", True):
+            return None
         age = self.player.get("年龄", 0)
         luck = self.player.get("运气", 50)
-        exclude = set(self.player.get("已见过事件ID", []))
+        completed_events = set(self.player.get("completed_events", [])) | set(self.player.get("已见过事件ID", []))
+        exclude = set(completed_events)
         first_time_played = set(self.player.get("已触发首次事件ID", []))
-        completed_events = set(self.player.get("已见过事件ID", []))  # Prerequisite check
         
         # 出生事件 - 每局游戏第一次事件
         if age == 0 and not self.player.get("出生事件已触发", False):
+            # 首次生成时固定变体，刷新页面不会重摇出生剧本。
             birth_event = self._random_birth_event()
             self._current_event = birth_event
-            self.player["出生事件已触发"] = True
             return birth_event
 
-        # 特定年龄固定事件
-        stage_events = {
-            3: {"title": "🎒 上幼儿园", "desc": "你被送到幼儿园，这里有很多小朋友。", "tags": ["life"],
-                "choices": [{"text": "和小朋友一起玩游戏", "effects": {"快乐": 5, "人脉": 5, "体力": -2}}, {"text": "安静地看绘本", "effects": {"智力": 5, "快乐": -1}}, {"text": "哭着要回家", "effects": {"快乐": -3}}]},
-            7: {"title": "📚 上小学了", "desc": "你背起书包踏进了小学校门。", "tags": ["life", "education"],
-                "choices": [{"text": "兴奋地开始好好学习", "effects": {"智力": 8, "意志力": 3, "快乐": -3}}, {"text": "交朋友最重要", "effects": {"人脉": 5, "快乐": 8, "体力": -3}}, {"text": "觉得无聊", "effects": {"智力": 3, "快乐": -5}}]},
-            12: {"title": "🏫 小升初", "desc": "小学毕业了，你要选择一所中学。", "tags": ["education", "choice"],
-                "choices": [{"text": "去重点中学接受挑战", "effects": {"智力": 10, "快乐": -5, "学历": 1}}, {"text": "就近上学，轻松一点", "effects": {"智力": 3, "快乐": 5}}]},
-            15: {"title": "📖 高中生活", "desc": "高中生活开始了，学习压力骤然增大。", "tags": ["education", "life"],
-                "choices": [{"text": "拼命学习准备高考", "effects": {"智力": 12, "快乐": -8, "健康": -3}}, {"text": "注重社交，经营人脉", "effects": {"人脉": 5, "快乐": 10, "魅力": 3}}, {"text": "及时行乐，享受青春", "effects": {"快乐": 10, "智力": -5}}]},
-            18: {"title": "🎯 高考了", "desc": "十年寒窗苦，只为这一天。", "tags": ["education", "major"],
-                "choices": [{"text": "全力发挥，名列前茅", "effects": {"智力": 15, "学历": 2}}, {"text": "正常发挥，顺其自然", "effects": {"智力": 8, "学历": 1}}, {"text": "考砸了，复读吧", "effects": {"智力": -5, "意志力": 5}}]},
-        }
+        # 出生后的第二个固定事件：百天（0 岁第 2 季度）
+        if (age == 0 and self.player.get("季度", 1) == 2
+                and "baby_fullmoon" not in completed_events):
+            from data.events import get_event_by_id
+            _baby = get_event_by_id("baby_fullmoon")
+            if _baby:
+                self._current_event = _baby
+                return _baby
+
+        # 特定年龄固定事件（内容层：backend/content/stage_events.json）
+        from data.events import STAGE_EVENTS
+        stage_events = STAGE_EVENTS
         # Track triggered stage events to prevent repeats
         if '已触发阶段事件' not in self.player:
             self.player['已触发阶段事件'] = []
@@ -276,194 +331,128 @@ class GameEngine:
         if age == 22 and age not in self.player.get("已触发阶段事件", []):
             main_event = self._generate_graduation_event()
             main_event["id"] = f"stage_{age}"
-            self.player["已触发阶段事件"].append(age)
         elif age in stage_events and age not in self.player.get("已触发阶段事件", []):
-            main_event = stage_events[age]
+            main_event = copy.deepcopy(stage_events[age])
             main_event["id"] = f"stage_{age}"
-            self.player["已触发阶段事件"].append(age)
         else:
-            # Check for max realm (9) ascension - triggers system ending (min age 35)
-            _asc_main = self.player.get("main_system")
-            if _asc_main and not self.player.get("ascension_available", False):
-                _asc_data = self.player.get("hidden_systems", {}).get(_asc_main, {})
-                if _asc_data.get("realm", 0) >= 9 and self.player.get("年龄", 0) >= 45:
-                    ascension_event = self._generate_ascension_event(_asc_main)
-                    if ascension_event:
-                        self.player["ascension_available"] = True
-                        self._current_event = ascension_event
-                        return ascension_event
+            # 事件链到期：呈现 3~5 年前选择所解锁的后续事件
+            _due_chains = [c for c in (self.player.get("pending_chains") or [])
+                           if age >= c.get("due_age", 9999)
+                           and c.get("next_event") not in exclude]
+            if _due_chains:
+                from data.events import get_event_by_id
+                _chain_ev = get_event_by_id(_due_chains[0].get("next_event", ""))
+                if _chain_ev:
+                    self._current_event = _chain_ev
+                    return _chain_ev
             # Check for career+system fusion ending (both maxed)
+            # 必须先于飞升判定：双修玩家拒绝交融后仍可在下一回合选择飞升；
+            # 若先判定飞升，拒绝飞升会把境界降回 8，导致交融事件永远不可达。
             _fusion_career = self.player.get("当前职业路径", "")
             _fusion_career_key = _fusion_career + "等级"
             _fusion_realm = 0
             _fusion_sys = self.player.get("main_system", "")
             if _fusion_sys:
                 _fusion_realm = self.player.get("hidden_systems", {}).get(_fusion_sys, {}).get("realm", 0)
-            if _fusion_career and _fusion_sys and _fusion_realm >= 9 and self.player.get(_fusion_career_key, 0) >= 6 and not self.player.get("fusion_ending_available", False):
+            if (_fusion_career and _fusion_sys and _fusion_realm >= 9
+                    and self.player.get(_fusion_career_key, 0) >= 6
+                    and not self.player.get("fusion_ending_chosen")
+                    and not self.player.get("fusion_ending_declined", False)):
                 fusion_ending_event = self._generate_fusion_ending_event(_fusion_career, _fusion_sys)
                 if fusion_ending_event:
                     self.player["fusion_ending_available"] = True
                     self._current_event = fusion_ending_event
                     return fusion_ending_event
+            # Check for max realm (9) ascension - triggers system ending
+            _asc_main = self.player.get("main_system")
+            if _asc_main and not self.player.get("ascension_chosen"):
+                _asc_data = self.player.get("hidden_systems", {}).get(_asc_main, {})
+                if _asc_data.get("realm", 0) >= 9 and self.player.get("年龄", 0) >= 45:
+                    ascension_event = self._generate_ascension_event(_asc_main)
+                    if ascension_event:
+                        self._current_event = ascension_event
+                        return ascension_event
             
-            # High-realm players (realm 5+) skip normal life events
+            # ---- 统一事件管道：体系 → 职业 → 交融 → 兼职 → 考研 → 普通 ----
             main_sys = self.player.get("main_system")
+            sys_data = {}
             high_realm = False
             if main_sys:
                 sys_data = self.player.get("hidden_systems", {}).get(main_sys, {})
-                realm = sys_data.get("realm", 0)
-                high_realm = realm >= 5
-            
-            if high_realm:
-                # P0-②: 高境界玩家50%触发体系事件，50%触发普通事件
-                import random as _rnd
-                if _rnd.random() < 0.5:
-                    hidden_event = self.pick_hidden_event(age, exclude)
-                    if hidden_event:
-                        main_event = hidden_event
-                if not main_event:
-                    # Fallback: generic system-themed event for high-realm
-                    # 混合普通事件（属性不会只增不减）
-                    sys_name = sys_data.get("name", main_sys)
-                    sys_icon = {"cultivation":"\u6c38\u751f","vampire":"\u8840\u65cf","beast":"\u517d\u5316","mech":"\u673a\u68b0","spirit":"\u901a\u7075","art":"\u827a\u672f","magic":"\u9b54\u6cd5","psychic":"\u5f02\u80fd","faith":"\u4fe1\u4ef0"}
-                    icon = sys_icon.get(main_sys, "🌟")
-                    fallback_events = []
-                    # Build tiered events based on realm level
-                    _realm_now = sys_data.get('realm', 5)
-                    _prog_scale = 20 + (_realm_now - 5) * 8  # 20→60 progress per event
-                    
-                    # Realm 5-6 events (one tier)
-                    _realm_tier = 'advanced' if _realm_now >= 7 else 'master'
-                    
-                    # Per-system unique high-realm events
-                    _sys_fallbacks = {
-                        'cultivation': [
-                            {'id': f'sys_{main_sys}_inner', 'title': f'{icon} {sys_name}·内景', 'desc': '你的神识探入体内，灵力如龙蛇游走经络。', 'choices': [{'text': '运转大周天', 'effects': {'智力': 4, '意志力': 3, '系统进度': _prog_scale}}, {'text': '淬炼丹田', 'effects': {'体力': 2, '健康': 4, '系统进度': _prog_scale}}, {'text': '感悟天地法则', 'effects': {'智力': 5, '运气': 2, '系统进度': _prog_scale + 10}}]},
-                            {'id': f'sys_{main_sys}_refine', 'title': f'{icon} {sys_name}·淬炼', 'desc': '天地灵气汇聚，你感到突破的契机。', 'choices': [{'text': '凝练灵力', 'effects': {'智力': 3, '意志力': 5, '系统进度': _prog_scale}}, {'text': '开辟洞府', 'effects': {'财富': -10, '健康': 5, '系统进度': _prog_scale + 10}}, {'text': '云游四方悟道', 'effects': {'运气': 4, '智力': 3, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_divine', 'title': f'{icon} {sys_name}·神念', 'desc': '你的神识扩散千里，感知到世间万物的律动。', 'choices': [{'text': '以神念探查天地', 'effects': {'智力': 5, '运气': 3, '系统进度': _prog_scale + 2}}, {'text': '以意念撼动山岳', 'effects': {'体力': 6, '意志力': 5, '系统进度': _prog_scale}}, {'text': '神游太虚', 'effects': {'快乐': 5, '智力': 4, '系统进度': _prog_scale + 10}}]},
-                            {'id': f'sys_{main_sys}_alchemy', 'title': f'{icon} {sys_name}·丹道', 'desc': '丹炉中火焰跳动，你准备炼制一炉绝世仙丹。', 'choices': [{'text': '炼制培元丹', 'effects': {'健康': 8, '意志力': 3, '系统进度': _prog_scale}}, {'text': '尝试渡劫丹', 'effects': {'运气': -5, '智力': 8, '健康': -5, '系统进度': _prog_scale + 8}}, {'text': '改良古方', 'effects': {'智力': 6, '意志力': 4, '系统进度': _prog_scale + 2}}]},
-                            {'id': f'sys_{main_sys}_combat', 'title': f'{icon} {sys_name}·斗法', 'desc': '修真界强者来此挑战，以武会友。', 'choices': [{'text': '全力一战', 'effects': {'体力': 5, '意志力': 5, '人脉': -3, '系统进度': _prog_scale + 10}}, {'text': '点到为止', 'effects': {'人脉': 5, '体力': 2, '系统进度': _prog_scale}}, {'text': '以德服人', 'effects': {'道德': 5, '魅力': 3, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_ascend', 'title': f'{icon} {sys_name}·超脱', 'desc': '天劫将至，你感受到上界的召唤。', 'choices': [{'text': '准备渡劫飞升', 'effects': {'意志力': 10, '体力': -8, '健康': -5, '系统进度': _prog_scale + 10}}, {'text': '压制修为再沉淀', 'effects': {'智力': 5, '意志力': 3, '系统进度': _prog_scale}}, {'text': '传下道统再走', 'effects': {'道德': 6, '人脉': 4, '系统进度': _prog_scale + 2}}]},
-                        ],
-                        'vampire': [
-                            {'id': f'sys_{main_sys}_hunt', 'title': f'{icon} {sys_name}·狩猎', 'desc': '夜色中的鲜血气息让你血脉沸腾。', 'choices': [{'text': '深入暗夜狩猎', 'effects': {'体力': 5, '魅力': 3, '健康': -3, '系统进度': _prog_scale}}, {'text': '优雅赴宴觅食', 'effects': {'魅力': 4, '人脉': 3, '系统进度': _prog_scale}}, {'text': '克制渴望', 'effects': {'意志力': 5, '道德': 4, '系统进度': _prog_scale - 5}}]},
-                            {'id': f'sys_{main_sys}_court', 'title': f'{icon} {sys_name}·血族议会', 'desc': '血族议会召开，各方势力明争暗斗。', 'choices': [{'text': '展示力量争夺话语权', 'effects': {'魅力': 6, '道德': -5, '人脉': 5, '系统进度': _prog_scale + 10}}, {'text': '暗中布局', 'effects': {'智力': 5, '人脉': 3, '系统进度': _prog_scale}}, {'text': '保持中立', 'effects': {'意志力': 4, '道德': 3, '系统进度': _prog_scale - 5}}]},
-                            {'id': f'sys_{main_sys}_blood', 'title': f'{icon} {sys_name}·血源', 'desc': '你追溯血脉源头，发现古老的力量传承。', 'choices': [{'text': '接受远古血脉', 'effects': {'魅力': 8, '体力': 6, '健康': -5, '系统进度': _prog_scale + 15}}, {'text': '谨慎研究', 'effects': {'智力': 5, '意志力': 3, '系统进度': _prog_scale}}, {'text': '净化血脉诅咒', 'effects': {'道德': 6, '健康': 5, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_masquerade', 'title': f'{icon} {sys_name}·伪装', 'desc': '人类世界开始注意到异常，需要维护血族的隐秘。', 'choices': [{'text': '强化血族结界', 'effects': {'意志力': 5, '智力': 3, '系统进度': _prog_scale}}, {'text': '操控关键人物', 'effects': {'魅力': 5, '道德': -4, '系统进度': _prog_scale + 2}}, {'text': '转移据点', 'effects': {'财富': -10, '体力': 3, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_ancient', 'title': f'{icon} {sys_name}·远古遗迹', 'desc': '你发现了一座血族远古城堡，里面藏有失落的知识。', 'choices': [{'text': '探索城堡地下', 'effects': {'体力': -5, '智力': 8, '运气': 3, '系统进度': _prog_scale + 10}}, {'text': '收集古籍', 'effects': {'智力': 6, '意志力': 3, '系统进度': _prog_scale}}, {'text': '修复城堡', 'effects': {'财富': -20, '魅力': 5, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_throne', 'title': f'{icon} {sys_name}·王座之争', 'desc': '血族内战中，你必须决定自己的立场。', 'choices': [{'text': '夺取血族王座', 'effects': {'魅力': 10, '体力': 8, '道德': -10, '人脉': -5, '系统进度': _prog_scale + 25}}, {'text': '扶持傀儡亲王', 'effects': {'智力': 6, '人脉': 5, '系统进度': _prog_scale + 10}}, {'text': '超脱血族纷争', 'effects': {'意志力': 8, '快乐': 5, '系统进度': _prog_scale + 2}}]},
-                        ],
-                        'beast': [
-                            {'id': f'sys_{main_sys}_primal', 'title': f'{icon} {sys_name}·兽性', 'desc': '体内的兽血在沸腾，原始的力量在呼唤。', 'choices': [{'text': '释放兽性', 'effects': {'体力': 8, '魅力': -3, '健康': 3, '系统进度': _prog_scale}}, {'text': '驾驭本能', 'effects': {'意志力': 6, '智力': 2, '系统进度': _prog_scale}}, {'text': '与兽灵沟通', 'effects': {'智力': 4, '人脉': 3, '系统进度': _prog_scale + 2}}]},
-                            {'id': f'sys_{main_sys}_pack', 'title': f'{icon} {sys_name}·兽群', 'desc': '野兽们臣服于你，你成为一方兽王。', 'choices': [{'text': '率领兽群扩张领地', 'effects': {'体力': 6, '人脉': 4, '道德': -3, '系统进度': _prog_scale + 10}}, {'text': '训练精锐兽卫', 'effects': {'体力': 4, '意志力': 4, '系统进度': _prog_scale}}, {'text': '与人类和平共处', 'effects': {'道德': 5, '人脉': 5, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_evolution', 'title': f'{icon} {sys_name}·进化', 'desc': '你的兽化形态进入了全新的进化阶段。', 'choices': [{'text': '极速进化全力突破', 'effects': {'体力': 10, '健康': -8, '魅力': -5, '系统进度': _prog_scale + 8}}, {'text': '稳定进化打牢根基', 'effects': {'健康': 5, '体力': 4, '系统进度': _prog_scale}}, {'text': '探索多种形态', 'effects': {'智力': 5, '魅力': 3, '系统进度': _prog_scale + 2}}]},
-                            {'id': f'sys_{main_sys}_territory', 'title': f'{icon} {sys_name}·领地', 'desc': '你的领地不断扩大，来自外界的挑战也越来越多。', 'choices': [{'text': '以武力征服', 'effects': {'体力': 6, '道德': -5, '财富': 10, '系统进度': _prog_scale + 10}}, {'text': '建立兽族王国', 'effects': {'人脉': 6, '智力': 4, '系统进度': _prog_scale}}, {'text': '设置屏障隐居', 'effects': {'快乐': 4, '健康': 3, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_ancient_beast', 'title': f'{icon} {sys_name}·远古之灵', 'desc': '远古兽灵在梦境中与你相遇，传授失传的兽族秘法。', 'choices': [{'text': '学习远古兽语', 'effects': {'智力': 6, '魅力': 3, '系统进度': _prog_scale}}, {'text': '接受兽灵馈赠', 'effects': {'体力': 8, '健康': 5, '系统进度': _prog_scale + 15}}, {'text': '传承兽族记忆', 'effects': {'意志力': 5, '智力': 4, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_apotheosis', 'title': f'{icon} {sys_name}·兽神之路', 'desc': '你已超越普通野兽的范畴，走向神兽之路。', 'choices': [{'text': '渡兽神天劫', 'effects': {'体力': 12, '健康': -10, '意志力': 6, '系统进度': _prog_scale + 10}}, {'text': '庇护一方生灵', 'effects': {'道德': 6, '快乐': 5, '人脉': 4, '系统进度': _prog_scale}}, {'text': '寻找上古神兽传承', 'effects': {'运气': 5, '智力': 4, '系统进度': _prog_scale + 10}}]},
-                        ],
-                        'mech': [
-                            {'id': f'sys_{main_sys}_upgrade', 'title': f'{icon} {sys_name}·升级', 'desc': '你的机械义体可以进行新一代升级。', 'choices': [{'text': '全面改造提升战力', 'effects': {'体力': 8, '财富': -15, '系统进度': _prog_scale}}, {'text': '优化能源效率', 'effects': {'智力': 5, '财富': 5, '系统进度': _prog_scale}}, {'text': '增加感知模块', 'effects': {'智力': 6, '运气': 3, '系统进度': _prog_scale + 2}}]},
-                            {'id': f'sys_{main_sys}_network', 'title': f'{icon} {sys_name}·网络', 'desc': '你的意识可以接入全球数据网络。', 'choices': [{'text': '探索网络深处', 'effects': {'智力': 6, '运气': 3, '健康': -3, '系统进度': _prog_scale + 2}}, {'text': '建立数据堡垒', 'effects': {'智力': 4, '意志力': 4, '系统进度': _prog_scale}}, {'text': '攻破企业防火墙', 'effects': {'财富': 15, '道德': -5, '智力': 5, '系统进度': _prog_scale + 10}}]},
-                            {'id': f'sys_{main_sys}_nanite', 'title': f'{icon} {sys_name}·纳米', 'desc': '纳米机器人正在改造你的身体每一个细胞。', 'choices': [{'text': '加速纳米改造', 'effects': {'健康': 8, '体力': 6, '魅力': -3, '系统进度': _prog_scale + 10}}, {'text': '控制改造节奏', 'effects': {'健康': 3, '智力': 4, '系统进度': _prog_scale}}, {'text': '研究纳米疗法', 'effects': {'智力': 5, '财富': 5, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_battle', 'title': f'{icon} {sys_name}·战斗', 'desc': '你的机械身躯在战场上无人能挡。', 'choices': [{'text': '横扫战场', 'effects': {'体力': 8, '道德': -4, '职业声望': 5, '系统进度': _prog_scale + 10}}, {'text': '战术支援', 'effects': {'智力': 5, '人脉': 4, '系统进度': _prog_scale}}, {'text': '展示和平理念', 'effects': {'道德': 6, '魅力': 3, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_consciousness', 'title': f'{icon} {sys_name}·意识', 'desc': '你的意识正在与人工智能融合，进入全新的存在形态。', 'choices': [{'text': '与AI全面融合', 'effects': {'智力': 10, '意志力': 5, '体力': -5, '健康': -5, '系统进度': _prog_scale + 8}}, {'text': '保持人性主导', 'effects': {'快乐': 5, '道德': 4, '系统进度': _prog_scale}}, {'text': '创建数字分身', 'effects': {'智力': 6, '财富': 10, '系统进度': _prog_scale + 10}}]},
-                            {'id': f'sys_{main_sys}_ascension_mech', 'title': f'{icon} {sys_name}·飞升', 'desc': '你即将从机械躯壳中解脱，化为纯粹的数字意识。', 'choices': [{'text': '上传意识至云端', 'effects': {'智力': 12, '体力': -10, '健康': -10, '系统进度': _prog_scale + 10}}, {'text': '改进现有躯体', 'effects': {'健康': 5, '体力': 5, '财富': -10, '系统进度': _prog_scale}}, {'text': '制造机械军团', 'effects': {'人脉': 6, '财富': 8, '意志力': 4, '系统进度': _prog_scale + 2}}]},
-                        ],
-                        'spirit': [
-                            {'id': f'sys_{main_sys}_soul', 'title': f'{icon} {sys_name}·灵魂', 'desc': '你的灵体可以自由穿梭阴阳两界。', 'choices': [{'text': '深入冥界探索', 'effects': {'意志力': 6, '智力': 3, '健康': -4, '系统进度': _prog_scale}}, {'text': '超度游魂', 'effects': {'道德': 6, '快乐': 4, '系统进度': _prog_scale}}, {'text': '与冥界交易', 'effects': {'运气': 5, '魅力': 3, '财富': -5, '系统进度': _prog_scale + 10}}]},
-                            {'id': f'sys_{main_sys}_realm', 'title': f'{icon} {sys_name}·灵界', 'desc': '灵界之门打开，无数灵魂等待审判。', 'choices': [{'text': '建立灵界秩序', 'effects': {'意志力': 6, '道德': 5, '系统进度': _prog_scale + 2}}, {'text': '引导灵魂转世', 'effects': {'道德': 8, '快乐': 3, '系统进度': _prog_scale}}, {'text': '吞噬灵魂之力', 'effects': {'智力': 6, '意志力': 5, '道德': -10, '系统进度': _prog_scale + 8}}]},
-                            {'id': f'sys_{main_sys}_possession', 'title': f'{icon} {sys_name}·附身', 'desc': '强大的灵体试图占据你的身体。', 'choices': [{'text': '以强大意志力抵抗', 'effects': {'意志力': 8, '智力': 3, '系统进度': _prog_scale}}, {'text': '与灵体谈判合作', 'effects': {'智力': 5, '人脉': 3, '系统进度': _prog_scale}}, {'text': '吞噬灵体吸收力量', 'effects': {'意志力': 6, '健康': -5, '运气': 3, '系统进度': _prog_scale + 10}}]},
-                            {'id': f'sys_{main_sys}_ghost_army', 'title': f'{icon} {sys_name}·灵军', 'desc': '你聚集了一支亡灵大军，足以改变世间格局。', 'choices': [{'text': '统领灵军征战', 'effects': {'体力': 5, '意志力': 5, '道德': -6, '系统进度': _prog_scale + 15}}, {'text': '以灵军守护人间', 'effects': {'道德': 8, '人脉': 5, '系统进度': _prog_scale}}, {'text': '解散灵军归于平静', 'effects': {'快乐': 6, '道德': 4, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_judgment', 'title': f'{icon} {sys_name}·审判', 'desc': '冥界使者的职责落在你肩上——审判亡魂的命运。', 'choices': [{'text': '公正审判毫不偏私', 'effects': {'道德': 8, '意志力': 4, '系统进度': _prog_scale}}, {'text': '以慈悲度化', 'effects': {'快乐': 5, '魅力': 4, '系统进度': _prog_scale + 2}}, {'text': '利用职权谋私', 'effects': {'财富': 10, '道德': -10, '意志力': -3, '系统进度': _prog_scale + 10}}]},
-                            {'id': f'sys_{main_sys}_reincarnation', 'title': f'{icon} {sys_name}·轮回', 'desc': '你触碰到了轮回的法则，可以决定自己的来生。', 'choices': [{'text': '保留记忆重入轮回', 'effects': {'智力': 8, '意志力': 8, '健康': -10, '系统进度': _prog_scale + 25}}, {'text': '执掌轮回权柄', 'effects': {'意志力': 10, '道德': 5, '系统进度': _prog_scale + 10}}, {'text': '超脱轮回', 'effects': {'快乐': 8, '智力': 5, '系统进度': _prog_scale}}]},
-                        ],
-                        'art': [
-                            {'id': f'sys_{main_sys}_creation', 'title': f'{icon} {sys_name}·创作', 'desc': '灵感如泉涌，你的艺术创作进入巅峰状态。', 'choices': [{'text': '创作不朽杰作', 'effects': {'魅力': 6, '快乐': 5, '系统进度': _prog_scale}}, {'text': '举办个人展览', 'effects': {'人脉': 5, '财富': 8, '系统进度': _prog_scale}}, {'text': '开创艺术流派', 'effects': {'智力': 5, '魅力': 4, '意志力': 3, '系统进度': _prog_scale + 10}}]},
-                            {'id': f'sys_{main_sys}_breakthrough_art', 'title': f'{icon} {sys_name}·突破', 'desc': '你的艺术触及了人类感知的边界，世界开始回应你。', 'choices': [{'text': '探索意识深处', 'effects': {'智力': 5, '快乐': 3, '健康': -3, '系统进度': _prog_scale + 2}}, {'text': '将艺术融入现实', 'effects': {'魅力': 6, '财富': 5, '系统进度': _prog_scale}}, {'text': '感受缪斯之吻', 'effects': {'快乐': 8, '魅力': 5, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_controversy', 'title': f'{icon} {sys_name}·争议', 'desc': '你的前卫作品引起了巨大争议。', 'choices': [{'text': '坚持自我表达', 'effects': {'意志力': 5, '魅力': 5, '道德': -3, '系统进度': _prog_scale + 2}}, {'text': '适度妥协赢得主流认可', 'effects': {'财富': 10, '人脉': 5, '系统进度': _prog_scale}}, {'text': '用更激进的作品回应', 'effects': {'智力': 6, '魅力': 3, '道德': -5, '系统进度': _prog_scale + 10}}]},
-                            {'id': f'sys_{main_sys}_patron', 'title': f'{icon} {sys_name}·赞助', 'desc': '一位神秘的资助人愿意全力支持你的艺术。', 'choices': [{'text': '接受资助继续创作', 'effects': {'财富': 15, '魅力': 3, '系统进度': _prog_scale}}, {'text': '保持独立不被束缚', 'effects': {'意志力': 6, '快乐': 5, '系统进度': _prog_scale}}, {'text': '合作共建艺术馆', 'effects': {'财富': 8, '人脉': 6, '系统进度': _prog_scale + 2}}]},
-                            {'id': f'sys_{main_sys}_sublime', 'title': f'{icon} {sys_name}·升华', 'desc': '你的艺术作品开始影响现实，观众在作品前感受到超越时空的震撼。', 'choices': [{'text': '追求艺术的极致', 'effects': {'魅力': 8, '智力': 5, '健康': -5, '系统进度': _prog_scale + 15}}, {'text': '用艺术治愈世人', 'effects': {'道德': 6, '快乐': 6, '人脉': 3, '系统进度': _prog_scale}}, {'text': '创造艺术圣殿', 'effects': {'财富': -10, '魅力': 6, '意志力': 4, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_godhood_art', 'title': f'{icon} {sys_name}·神格', 'desc': '你的名字开始被世人传颂，艺术之神的神格正在你体内凝聚。', 'choices': [{'text': '接受神格成为艺术之神', 'effects': {'魅力': 12, '快乐': 8, '健康': -8, '系统进度': _prog_scale + 10}}, {'text': '拒绝神格保持人性', 'effects': {'快乐': 6, '意志力': 6, '系统进度': _prog_scale}}, {'text': '分享神格点燃人间艺术', 'effects': {'道德': 8, '人脉': 5, '魅力': 4, '系统进度': _prog_scale + 10}}]},
-                        ],
-                        'magic': [
-                            {'id': f'sys_{main_sys}_spell', 'title': f'{icon} {sys_name}·法术', 'desc': '元素之力在你的掌控下随心所欲。', 'choices': [{'text': '探索禁忌咒语', 'effects': {'智力': 6, '魅力': 3, '健康': -4, '系统进度': _prog_scale}}, {'text': '精进现有法术', 'effects': {'智力': 4, '意志力': 4, '系统进度': _prog_scale}}, {'text': '创制新法术', 'effects': {'智力': 6, '快乐': 3, '幸运': 2, '系统进度': _prog_scale + 2}}]},
-                            {'id': f'sys_{main_sys}_elemental', 'title': f'{icon} {sys_name}·元素', 'desc': '四大元素之力在你的灵魂中交织。', 'choices': [{'text': '融合元素之力', 'effects': {'智力': 5, '体力': 4, '魅力': 3, '系统进度': _prog_scale + 10}}, {'text': '专精一系元素', 'effects': {'智力': 6, '意志力': 4, '系统进度': _prog_scale}}, {'text': '召唤元素生灵', 'effects': {'人脉': 5, '魅力': 4, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_tower', 'title': f'{icon} {sys_name}·法师塔', 'desc': '你的法师塔是魔法研究的前沿阵地。', 'choices': [{'text': '扩建法师塔', 'effects': {'智力': 5, '财富': -15, '系统进度': _prog_scale}}, {'text': '招收魔法学徒', 'effects': {'人脉': 5, '道德': 3, '系统进度': _prog_scale + 2}}, {'text': '研究失落魔法', 'effects': {'智力': 6, '运气': 3, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_duel', 'title': f'{icon} {sys_name}·决斗', 'desc': '另一位大法师向你发出魔法决斗挑战。', 'choices': [{'text': '接受挑战展现实力', 'effects': {'意志力': 6, '智力': 4, '体力': -3, '系统进度': _prog_scale + 10}}, {'text': '以智取胜', 'effects': {'智力': 6, '人脉': 4, '系统进度': _prog_scale}}, {'text': '化解冲突结为盟友', 'effects': {'人脉': 6, '魅力': 5, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_forbidden', 'title': f'{icon} {sys_name}·禁忌', 'desc': '你发现了一卷记载着禁咒的远古卷轴。', 'choices': [{'text': '学习禁咒掌握强大力量', 'effects': {'智力': 8, '健康': -8, '道德': -5, '系统进度': _prog_scale + 8}}, {'text': '封印禁咒', 'effects': {'道德': 6, '意志力': 5, '系统进度': _prog_scale}}, {'text': '改良禁咒减弱副作用', 'effects': {'智力': 6, '健康': -3, '系统进度': _prog_scale + 2}}]},
-                            {'id': f'sys_{main_sys}_apotheosis_magic', 'title': f'{icon} {sys_name}·成神', 'desc': '你的魔力已经超越了凡人极限，魔法本源在向你敞开。', 'choices': [{'text': '觐见魔法本源', 'effects': {'智力': 12, '魅力': 6, '健康': -10, '系统进度': _prog_scale + 10}}, {'text': '巩固魔力根基', 'effects': {'意志力': 6, '智力': 5, '系统进度': _prog_scale}}, {'text': '开创魔法新纪元', 'effects': {'魅力': 6, '财富': 10, '人脉': 5, '系统进度': _prog_scale + 10}}]},
-                        ],
-                        'psychic': [
-                            {'id': f'sys_{main_sys}_telepathy', 'title': f'{icon} {sys_name}·心灵', 'desc': '你可以读取他人思维，心灵力量日益强大。', 'choices': [{'text': '深入探索他人意识', 'effects': {'智力': 5, '道德': -4, '人脉': 3, '系统进度': _prog_scale}}, {'text': '修建心灵屏障', 'effects': {'意志力': 6, '健康': 3, '系统进度': _prog_scale}}, {'text': '心灵感应治疗效果', 'effects': {'健康': 6, '道德': 4, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_telekinesis', 'title': f'{icon} {sys_name}·念力', 'desc': '你的念力已经可以扭曲物质结构。', 'choices': [{'text': '修炼念力至极致', 'effects': {'体力': 5, '意志力': 5, '健康': -3, '系统进度': _prog_scale + 2}}, {'text': '将念力用于建设', 'effects': {'财富': 8, '智力': 3, '系统进度': _prog_scale}}, {'text': '探索念力新应用', 'effects': {'智力': 6, '快乐': 3, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_precog', 'title': f'{icon} {sys_name}·预知', 'desc': '未来的碎片不断涌入你的意识。', 'choices': [{'text': '梳理时间线', 'effects': {'智力': 6, '运气': 5, '健康': -4, '系统进度': _prog_scale + 2}}, {'text': '尝试改变未来', 'effects': {'意志力': 6, '道德': 3, '运气': -3, '系统进度': _prog_scale + 10}}, {'text': '接受命运坦然面对', 'effects': {'快乐': 6, '意志力': 4, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_agency', 'title': f'{icon} {sys_name}·组织', 'desc': '各国异能组织都在拉拢你这位强大的异能者。', 'choices': [{'text': '加入政府异能机构', 'effects': {'财富': 10, '职业声望': 5, '道德': 3, '系统进度': _prog_scale}}, {'text': '建立自己的异能学院', 'effects': {'人脉': 6, '财富': -10, '智力': 4, '系统进度': _prog_scale + 2}}, {'text': '保持独立自由行动', 'effects': {'快乐': 5, '意志力': 5, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_awakening_crisis', 'title': f'{icon} {sys_name}·觉醒危机', 'desc': '你的异能失控了，周围的现实开始扭曲。', 'choices': [{'text': '全力压制异能爆发', 'effects': {'意志力': 8, '健康': -5, '系统进度': _prog_scale}}, {'text': '引导异能有序释放', 'effects': {'智力': 5, '体力': 4, '系统进度': _prog_scale}}, {'text': '彻底解放异能限制', 'effects': {'智力': 8, '魅力': 5, '健康': -8, '系统进度': _prog_scale + 8}}]},
-                            {'id': f'sys_{main_sys}_reality_bender', 'title': f'{icon} {sys_name}·现实改写', 'desc': '你触碰到了现实的底层代码，可以用意志改写物理法则。', 'choices': [{'text': '小范围改写现实', 'effects': {'智力': 8, '意志力': 8, '健康': -10, '系统进度': _prog_scale + 25}}, {'text': '谨慎使用这份力量', 'effects': {'道德': 6, '快乐': 4, '系统进度': _prog_scale}}, {'text': '寻找异能者同盟', 'effects': {'人脉': 6, '智力': 5, '系统进度': _prog_scale + 2}}]},
-                        ],
-                        'faith': [
-                            {'id': f'sys_{main_sys}_prayer', 'title': f'{icon} {sys_name}·祈祷', 'desc': '你的祈祷得到了神明的回应。', 'choices': [{'text': '虔诚祈祷获得启示', 'effects': {'意志力': 5, '道德': 5, '系统进度': _prog_scale}}, {'text': '传播神的旨意', 'effects': {'魅力': 4, '人脉': 5, '系统进度': _prog_scale}}, {'text': '质疑神明的意图', 'effects': {'智力': 5, '意志力': 3, '快乐': -3, '系统进度': _prog_scale + 2}}]},
-                            {'id': f'sys_{main_sys}_miracle', 'title': f'{icon} {sys_name}·神迹', 'desc': '信众们在你的引导下见证了一场真正的神迹。', 'choices': [{'text': '展现神迹凝聚信徒', 'effects': {'魅力': 6, '人脉': 6, '道德': 3, '系统进度': _prog_scale + 10}}, {'text': '低调解释自然现象', 'effects': {'智力': 5, '道德': 4, '系统进度': _prog_scale}}, {'text': '利用神迹建立教会', 'effects': {'财富': 15, '人脉': 5, '道德': -5, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_heresy', 'title': f'{icon} {sys_name}·异端', 'desc': '教会内部出现了反对你的声音。', 'choices': [{'text': '以铁腕清除异端', 'effects': {'意志力': 6, '道德': -8, '人脉': -3, '系统进度': _prog_scale + 10}}, {'text': '以教义辩论说服', 'effects': {'智力': 6, '魅力': 4, '系统进度': _prog_scale}}, {'text': '宽容对待不同观点', 'effects': {'道德': 5, '人脉': 4, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_crusade', 'title': f'{icon} {sys_name}·圣战', 'desc': '信仰之战一触即发，你作为精神领袖必须做出抉择。', 'choices': [{'text': '率领圣战捍卫信仰', 'effects': {'体力': 6, '意志力': 6, '道德': -5, '人脉': 5, '系统进度': _prog_scale + 15}}, {'text': '寻求和平谈判', 'effects': {'智力': 5, '人脉': 5, '系统进度': _prog_scale}}, {'text': '神隐不出', 'effects': {'快乐': 4, '道德': 3, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_doubt', 'title': f'{icon} {sys_name}·质疑', 'desc': '在漫长的神途中，你开始质疑自己的信仰。', 'choices': [{'text': '坚定信仰克服心魔', 'effects': {'意志力': 8, '快乐': 5, '系统进度': _prog_scale + 2}}, {'text': '寻求神学新理解', 'effects': {'智力': 6, '道德': 3, '系统进度': _prog_scale}}, {'text': '放弃信仰回归凡俗', 'effects': {'快乐': 8, '意志力': -5, '运气': -3, '系统进度': _prog_scale}}]},
-                            {'id': f'sys_{main_sys}_deification', 'title': f'{icon} {sys_name}·封神', 'desc': '你的信徒已遍布大陆，神性在你体内觉醒。', 'choices': [{'text': '接受神性成为真神', 'effects': {'道德': 10, '魅力': 8, '健康': -10, '系统进度': _prog_scale + 10}}, {'text': '保留人性在人间行走', 'effects': {'快乐': 6, '意志力': 6, '系统进度': _prog_scale}}, {'text': '提拔继承者退居幕后', 'effects': {'人脉': 6, '智力': 5, '系统进度': _prog_scale + 2}}]},
-                        ],
-                    }
-                    fallback_events = _sys_fallbacks.get(main_sys, _sys_fallbacks['cultivation'])
-                    # Shuffle to reduce repetition
-                    __import__('random').shuffle(fallback_events)
-                    main_event = __import__('random').choice(fallback_events)
-                    # Track last event to avoid immediate repeat
-                    _last_fallback = self.player.get('_last_fallback_event', '')
-                    if main_event['id'] == _last_fallback and len(_sys_fallbacks.get(main_sys, _sys_fallbacks['cultivation'])) > 1:
-                        # Pick a different one
-                        alt = [e for e in fallback_events if e['id'] != _last_fallback]
-                        if alt:
-                            main_event = __import__('random').choice(alt)
-                    self.player['_last_fallback_event'] = main_event['id']
-            else:
-                # Normal: chance for hidden system events
-                hidden_event = self.pick_hidden_event(age, exclude)
-                if hidden_event and self._should_trigger_hidden(age, hidden_event):
+                high_realm = sys_data.get("realm", 0) >= 5
+
+            # 体系事件（高境界保留 50% 触发占比，避免属性只增不减）
+            hidden_event = self.pick_hidden_event(age, exclude)
+            if hidden_event and (not high_realm or random.random() < 0.3):
+                if self._should_trigger_hidden(age, hidden_event):
                     main_event = hidden_event
-                else:
-                    # Career events (if player has a career path)
-                    career_path = self.player.get("当前职业路径", "")
-                    if career_path and career_path in CAREER_PATH_NAMES:
-                        eligible_events = [e for e in CAREER_EVENTS if e["path"] == career_path and self.player.get(career_path + "等级", 0) >= e.get("min_level", 0)]
-                        if eligible_events and random.random() < 0.25:
-                            main_event = random.choice(eligible_events)
-                            main_event["tags"] = ["career"]
-                    # 交融事件（职业+体系）
-                    if not main_event and career_path:
-                        main_sys = self.player.get("main_system")
-                        if main_sys:
-                            eligible_fusion = get_eligible_fusion_events(self.player, career_path, main_sys)
-                            if eligible_fusion and random.random() < 0.35:
-                                main_event = random.choice(eligible_fusion)
-                                main_event["tags"] = ["fusion"]
-                    if not career_path and self.player.get("兼职中", False) and random.random() < 0.4:
-                        pt = random.choice(PART_TIME_JOBS)
-                        choices = [{"text": "继续努力", "effects": dict(pt["effects"])}, {"text": "关注正式工作机会", "effects": {"智力": 2, "人脉": 2}}]
-                        # Fix 5: 如果有转正机会添加转正选项
-                        if self.player.get("兼职转正机会", False):
-                            choices.append({"text": "✨ 争取转正！", "effects": {"当前职业路径": "科技", "科技等级": 0, "当前职业": "实习生", "兼职中": False, "兼职类型": "", "兼职转正机会": False, "职业声望": 2}})
-                        main_event = {"id": "parttime_work", "title": f"💼 兼职：{pt["text"]}", "desc": f"你继续做着{pt["text"]}的工作，虽然不算正式职业，但也能维持生活。", "choices": choices}
-                    # Fix 2: 考研毕业后职业选择
-                    if self.player.get("待选择职业", False) and 25 <= age <= 30 and "待选择职业" not in self.player.get("已触发阶段事件", []):
-                        from career_data import CAREER_PATHS
-                        career_choices = []
-                        for pname in ["科技","商业","创意","公务员"]:
-                            path = CAREER_PATHS[pname]
-                            career_choices.append({"text": f"进入{pname}行业", "effects": {"当前职业路径": pname, pname+"等级": 0, "当前职业": path["levels"][0]["title"], "最高职业等级": 0, "最高职业路径": pname, "待选择职业": False, "职业声望": 2}})
-                        career_choices.append({"text": "继续自由发展", "effects": {"待选择职业": False, "智力": 3, "人脉": 2}})
-                        main_event = {"id": "post_exam_career", "title": "🎓 研究生毕业·职业方向", "desc": "研究生毕业了，你拥有更高的学历和更广的视野，现在选择你的职业道路吧。", "choices": career_choices}
-                        stage_trig = self.player.get("已触发阶段事件", [])
-                        stage_trig.append("待选择职业")
-                        self.player["已触发阶段事件"] = stage_trig
-                    if not main_event:
-                        main_event = get_random_event(age, luck, exclude, event_type="major", first_time_only_ids=first_time_played, completed_events=completed_events)
+
+            if not main_event:
+                # 职业事件（按等级解锁、排除已见、6 年冷却）
+                career_path = self.player.get("当前职业路径", "")
+                if career_path and career_path in CAREER_PATH_NAMES:
+                    eligible_events = [e for e in CAREER_EVENTS
+                                       if e["path"] == career_path
+                                       and self.player.get(career_path + "等级", 0) >= e.get("min_level", 0)
+                                       and e.get("id") not in exclude
+                                       and not self.is_event_cooling(e, age, span=self.COOLDOWN_CAREER)]
+                    if eligible_events and random.random() < 0.25:
+                        main_event = copy.deepcopy(random.choice(eligible_events))
+                        main_event["tags"] = ["career"]
+                # 交融事件（职业+体系）
+                if not main_event and career_path:
+                    if main_sys:
+                        eligible_fusion = [e for e in get_eligible_fusion_events(self.player, career_path, main_sys)
+                                           if e.get("id") not in exclude
+                                           and not self.is_event_cooling(e, age, span=self.COOLDOWN_CAREER)]
+                        if eligible_fusion and random.random() < 0.35:
+                            main_event = copy.deepcopy(random.choice(eligible_fusion))
+                            main_event["tags"] = ["fusion"]
+                if not career_path and self.player.get("兼职中", False) and random.random() < 0.4:
+                    pt = random.choice(PART_TIME_JOBS)
+                    choices = [{"text": "继续努力", "effects": dict(pt["effects"])}, {"text": "关注正式工作机会", "effects": {"人脉": 1}}]
+                    # 兼职满一年后出现转正选项；转正行业按派生属性取最匹配的一条
+                    if self.player.get("兼职转正机会", False):
+                        _derived = calc_derived_stats(self.player)
+                        _best_path = max(
+                            ("科技", "商业", "创意", "公务员"),
+                            key=lambda _p: _derived.get(CAREER_PATHS[_p]["main_derived"], 0),
+                        )
+                        _best_data = CAREER_PATHS[_best_path]
+                        choices.append({
+                            "text": f"✨ 争取转正（{_best_path}）",
+                            "effects": {
+                                "当前职业路径": _best_path,
+                                _best_path + "等级": 0,
+                                "当前职业": _best_data["levels"][0]["title"],
+                                "最高职业等级": 0,
+                                "最高职业路径": _best_path,
+                                "兼职中": False,
+                                "兼职类型": "",
+                                "兼职转正机会": False,
+                                "职业声望": 2,
+                            },
+                        })
+                    main_event = {"id": "parttime_work", "title": f"💼 兼职：{pt["text"]}", "desc": f"你继续做着{pt["text"]}的工作，虽然不算正式职业，但也能维持生活。", "choices": choices}
+                # 考研毕业后职业选择（待选择职业 由毕业事件的“考研深造”写入）
+                if self.player.get("待选择职业", False) and 25 <= age <= 30 and "待选择职业" not in self.player.get("已触发阶段事件", []):
+                    career_choices = []
+                    for pname in ["科技","商业","创意","公务员"]:
+                        path = CAREER_PATHS[pname]
+                        career_choices.append({"text": f"进入{pname}行业", "effects": {"当前职业路径": pname, pname+"等级": 0, "当前职业": path["levels"][0]["title"], "最高职业等级": 0, "最高职业路径": pname, "待选择职业": False, "职业声望": 2}})
+                    career_choices.append({"text": "继续自由发展", "effects": {"待选择职业": False, "智力": 1, "人脉": 1}})
+                    for _c in career_choices:
+                        _c["effects"].update({"考研完成": True, "考研中": False})
+                    main_event = {"id": "post_exam_career", "title": "🎓 研究生毕业·职业方向", "desc": "研究生毕业了，你拥有更高的学历和更广的视野，现在选择你的职业道路吧。", "choices": career_choices}
+                if not main_event:
+                    main_event = get_random_event(age, luck, exclude, event_type="major", first_time_only_ids=first_time_played, completed_events=completed_events, player=self.player)
+
+            # 高境界兜底：仅当真实事件池给不出内容时启用；模板整轮用尽后不再重复
+            if high_realm and (not main_event or main_event.get("id") == "fb"):
+                fb = self._pick_system_fallback(main_sys, sys_data, age)
+                if fb:
+                    self.player.setdefault("_fallback_used", {})[fb["id"]] = age
+                    main_event = fb
 
         if main_event and main_event.get("choices"):
             main_event["_actual_effects"] = [ch.get("effects", {}) for ch in main_event["choices"]]
@@ -487,10 +476,12 @@ class GameEngine:
             adj_sub_need = lv0["sub_need"] + rand_offset
             can_enter = main_val >= adj_main_need and sub_val >= adj_sub_need
             gap_parts = []
-            if main_val < lv0["main_need"]:
-                gap_parts.append(f"{path["main_derived"]}差{lv0["main_need"]-main_val}点")
-            if sub_val < lv0["sub_need"]:
-                gap_parts.append(f"{path["sub_attr"]}差{lv0["sub_need"]-sub_val}点")
+            # 判定使用的是加入随机偏移后的门槛，提示也必须使用同一组门槛，
+            # 否则会出现“条件不足：”后面没有任何缺口说明的空文本。
+            if main_val < adj_main_need:
+                gap_parts.append(f"{path["main_derived"]}差{adj_main_need-main_val}点")
+            if sub_val < adj_sub_need:
+                gap_parts.append(f"{path["sub_attr"]}差{adj_sub_need-sub_val}点")
             if can_enter:
                 # Weighted by main_val + sub_val + large random jitter (-20 to +20)
                 _weight = main_val + sub_val + random.randint(-20, 20)
@@ -509,7 +500,7 @@ class GameEngine:
             choices.append({"text": "💼 先就业再转行", "effects": {"当前职业": "自由职业者", "职业声望": 1, "当前职业路径": "科技", "科技等级": 0}})
         if self.player.get("意志力", 0) >= 60:
             choices.append({"text": "🚀 自主创业", "effects": {"当前职业": "个体户", "当前职业路径": "创业", "创业等级": 0, "创业次数": 1, "意志力": 3}})
-        choices.append({"text": "📚 考研深造", "effects": {"智力": 5, "学历": 1, "考研中": True}})
+        choices.append({"text": "📚 考研深造", "effects": {"智力": 2, "学历": 1, "考研中": True, "待选择职业": True}})
         choices.append({"text": "💼 先做兼职过渡", "effects": {"兼职中": True}})
         return {
             "id": "graduation_22",
@@ -521,7 +512,7 @@ class GameEngine:
     def make_choice(self, choice_idx):
         """处理事件选择"""
         event = self._current_event
-        if not event or choice_idx >= len(event.get("choices", [])):
+        if not event or not isinstance(choice_idx, int) or choice_idx < 0 or choice_idx >= len(event.get("choices", [])):
             return {"error": "无效选择"}
         choice = event["choices"][choice_idx]
         # Fix 1: 禁止选择条件不足的路线
@@ -530,7 +521,39 @@ class GameEngine:
         # Fix 3: 防止死亡后继续操作
         if not self.player.get("存活", True):
             return {"error": "你已经不在人世了"}
-        effects = choice.get("effects", {})
+        eid = event.get("id", "")
+        # 冷却登记：事件被实际消费时记录年龄
+        self.mark_event_used(event)
+        effects = dict(choice.get("effects", {}))
+        # “转行”不是数值效果，而是在引擎层切换到另一条职业路线。
+        # 这样 career_history 才能记录真实的多路线经历，成就也可达。
+        if effects.pop("转行", False):
+            _current_path = self.player.get("当前职业路径", "")
+            _candidates = [p for p in CAREER_PATH_NAMES if p != _current_path]
+            if _candidates:
+                _new_path = random.choice(_candidates)
+                _new_data = CAREER_PATHS[_new_path]
+                effects.update({
+                    "当前职业路径": _new_path,
+                    _new_path + "等级": 0,
+                    "当前职业": _new_data["levels"][0]["title"],
+                })
+        # 事件链：选项写入 flag，并登记 3~5 年后的后续事件
+        _flags = list(choice.get("set_flags") or [])
+        if choice.get("flag"):
+            _flags.append(choice["flag"])
+        for _flag in _flags:
+            self.player.setdefault("flags", {})[_flag] = True
+        _chain = choice.get("chain")
+        if isinstance(_chain, dict) and _chain.get("next_event"):
+            _cid = _chain["next_event"]
+            _pending = self.player.setdefault("pending_chains", [])
+            if all(c.get("next_event") != _cid for c in _pending):
+                _pending.append({
+                    "next_event": _cid,
+                    "due_age": self.player.get("年龄", 0) + int(_chain.get("delay_years", 3)),
+                    "flag": _chain.get("flag", ""),
+                })
         # Career: old 当前职业 rank - only when NO career path active
         if not self.player.get("当前职业路径", ""):
             _career_rank = {"":0,"实习生":1,"学徒":1,"初级职员":2,"项目助理":2,"执行专员":2,"斜杠青年":2,"兼职达人":2,"自由职业者":3,"中级专员":3,"资深员工":3,"高级专家":4,"资深顾问":4,"技术骨干":4,"团队组长":4,"部门主管":5,"经理":5,"创业者":5,"企业主":6,"总监":6}
@@ -570,21 +593,92 @@ class GameEngine:
             "选择": choice["text"],
             "效果": {}
         }
+        _wealth_before = self.player.get("财富", 0)
+        _morality_before = self.player.get("道德", 0)
         for attr, val in effects.items():
             if attr in ["当前职业", "最高职业"]:
                 continue
             current_val = self.player.get(attr, 50)
-            if isinstance(val, (int, float)):
-                if attr.endswith("等级") and attr not in ["学历等级","最高职业等级"]:
+            if isinstance(val, bool):
+                # bool 是 int 的子类；若不单独处理，False 会被当成 0 相加，
+                # 导致“清除标记”的选项永远清不掉。
+                self.player[attr] = val
+            elif isinstance(val, (int, float)):
+                if attr == "年龄":
+                    # 事件中的年龄增减（沉睡、返老还童等）同样要落在合法区间，
+                    # 否则会出现负数年龄或越过 500 岁的状态。
+                    self.player[attr] = max(0, min(500, int(current_val + val)))
+                elif attr.endswith("等级") and attr not in ["学历等级","最高职业等级"]:
                     self.player[attr] = max(0, val)
                 else:
                     self.player[attr] = max(0, current_val + val)
+            elif isinstance(val, dict) and isinstance(current_val, dict):
+                self.player[attr] = _deep_merge(current_val, val)
             else:
                 self.player[attr] = val
             result_log["效果"][attr] = val
 
+        # ---- 人生轨迹统计：让结局/称号/成就读取真实发生过的行为 ----
+        _wealth_delta = self.player.get("财富", 0) - _wealth_before
+        if _wealth_delta:
+            self.player["累计财富波动"] = self.player.get("累计财富波动", 0) + abs(_wealth_delta)
+            self.player["财富波动"] = self.player.get("财富波动", 0) + _wealth_delta
+        _moral_delta = self.player.get("道德", 0) - _morality_before
+        if _moral_delta:
+            self.player["业力总分"] = self.player.get("业力总分", 0) + _moral_delta
+            if _moral_delta < 0:
+                self.player["恶业"] = self.player.get("恶业", 0) + _moral_delta
+
+        _choice_text = choice.get("text", "")
+        _help_keywords = ("帮助", "救", "捐", "志愿", "扶", "照顾", "慈善", "分享", "让座")
+        if any(k in _choice_text or k in event.get("title", "") for k in _help_keywords):
+            self.player["帮助次数"] = self.player.get("帮助次数", 0) + 1
+
+        _social_gain = 0
+        for _social_attr in ("人脉", "魅力"):
+            _v = effects.get(_social_attr, 0)
+            if isinstance(_v, (int, float)) and not isinstance(_v, bool):
+                _social_gain += max(0, int(_v))
+        if _social_gain:
+            self.player["外向_内向"] = min(100, self.player.get("外向_内向", 0) + min(3, _social_gain))
+        elif any(k in _choice_text for k in ("独自", "安静", "回避", "一个人", "拒绝")):
+            self.player["外向_内向"] = max(-100, self.player.get("外向_内向", 0) - 1)
+
+        _tags = event.get("tags") or []
+        if "danger" in _tags or "adventure" in _tags or any(k in _choice_text for k in ("冒险", "挑战", "闯", "探索")):
+            self.player["冒险_保守"] = min(100, self.player.get("冒险_保守", 0) + 1)
+        elif any(k in _choice_text for k in ("稳妥", "保守", "放弃", "回避")):
+            self.player["冒险_保守"] = max(-100, self.player.get("冒险_保守", 0) - 1)
+
+        _reason_gain = effects.get("智力", 0)
+        if isinstance(_reason_gain, (int, float)) and not isinstance(_reason_gain, bool) and _reason_gain > 0:
+            self.player["理性_感性"] = min(100, self.player.get("理性_感性", 0) + 1)
+        elif any(k in _choice_text for k in ("冲动", "感性", "跟着感觉", "随心")):
+            self.player["理性_感性"] = max(-100, self.player.get("理性_感性", 0) - 1)
+
+        _pragmatic_gain = 0
+        for _a in ("财富", "职业声望"):
+            _v = effects.get(_a, 0)
+            if isinstance(_v, (int, float)) and not isinstance(_v, bool):
+                _pragmatic_gain += max(0, int(_v))
+        if _pragmatic_gain:
+            self.player["理想_现实"] = min(100, self.player.get("理想_现实", 0) + 1)
+
+        if self.player.get("有配偶"):
+            self.player["配偶"] = self.player.get("配偶") or "伴侣"
+        if self.player.get("有孩子") and self.player.get("孩子数量", 0) <= 0:
+            self.player["孩子数量"] = 1
+        self.player.setdefault("选择记录", []).append({
+            "年龄": self.player.get("年龄", 0),
+            "季度": self.player.get("季度", 1),
+            "事件ID": eid,
+            "事件": event.get("title", ""),
+            "选择": _choice_text,
+        })
+        if len(self.player["选择记录"]) > 300:
+            self.player["选择记录"] = self.player["选择记录"][-300:]
+
         # System progress check on choice
-        eid = event.get("id", "")
         if eid:
             from game_engine_base import apply_system_progress
             apply_system_progress(self.player, eid, choice_idx, choice)
@@ -596,26 +690,72 @@ class GameEngine:
         from data.systems import update_system_resources
         update_system_resources(self.player)
 
-        # Enforce caps after effects
-        enforce_attr_caps(self.player)
+        # Enforce caps after effects（溢出量记录到 _clip，供平衡性观测，前端不展示）
+        _clip = {}
+        enforce_attr_caps(self.player, _clip)
 
         # Consume talent effects on this choice
         consume_talent_effects(self.player, choice.get("text", ""), event.get("title", ""))
         # Talent effects can add attributes too, so clamp once more.
-        enforce_attr_caps(self.player)
+        enforce_attr_caps(self.player, _clip)
+        if _clip:
+            result_log["_clipped"] = _clip
 
         # Track completed events
         if eid:
             self.player.setdefault("completed_events", [])
             if eid not in self.player["completed_events"]:
                 self.player["completed_events"].append(eid)
+            # 出生事件与阶段事件一样，在被实际选择后才登记，避免生成后
+            # 刷新页面导致“出生”被跳过、直接进入普通童年事件。
+            if eid.startswith("birth_") or "birth" in (event.get("tags") or []):
+                self.player["出生事件已触发"] = True
+                self.player.pop("_pending_birth_index", None)
+                if "baby_birth" not in self.player["completed_events"]:
+                    self.player["completed_events"].append("baby_birth")
+            # 链式后续事件同样在被选择后才从待触发队列移除。
+            _pending_chains = self.player.get("pending_chains") or []
+            if any(c.get("next_event") == eid for c in _pending_chains):
+                self.player["pending_chains"] = [c for c in _pending_chains if c.get("next_event") != eid]
+            # 阶段事件在“被选择”时才登记，避免生成后刷新页面导致永久丢失
+            _stage_events = self.player.setdefault("已触发阶段事件", [])
+            if eid.startswith("stage_"):
+                try:
+                    _stage_age = int(eid.rsplit("_", 1)[1])
+                except (IndexError, ValueError):
+                    _stage_age = None
+                if _stage_age is not None and _stage_age not in _stage_events:
+                    _stage_events.append(_stage_age)
+            elif eid == "post_exam_career" and "待选择职业" not in _stage_events:
+                _stage_events.append("待选择职业")
+            _path = self.player.get("当前职业路径", "")
+            if _path:
+                _history = self.player.setdefault("career_history", [])
+                if _path not in _history:
+                    _history.append(_path)
+            _tags = event.get("tags") or []
+            if "danger" in _tags or "adventure" in _tags or "hidden" in _tags:
+                self.player["冒险次数"] = self.player.get("冒险次数", 0) + 1
 
-        # Check if fusion ending triggered
-        if eid and eid in [fe.get("id","") for fe in list(FUSION_ENDINGS.values())]:
-            self.player["fusion_ending_chosen"] = eid
+        # 交融结局：以选项本身是否携带拒绝标记来区分接受与拒绝，
+        # 不再依赖“是否已生成过事件”这一易丢失的运行状态。
+        if eid and eid in {fe.get("id", "") for fe in FUSION_ENDINGS.values()}:
+            if "fusion_ending_available" in (choice.get("effects") or {}):
+                self.player["fusion_ending_declined"] = True
+                self.player.pop("pending_fusion_ending", None)
+            else:
+                self.player["fusion_ending_chosen"] = eid
+                self.player["存活"] = False
+                self.player["死亡原因"] = "交融飞升"
+
+        # 接受体系飞升后立即结束本局，避免继续以“享年”方式拖到自然死亡。
+        if effects.get("ascension_chosen"):
+            self.player["存活"] = False
+            self.player["死亡原因"] = "飞升"
 
         # Death check
-        if self.player.get("健康", 50) <= 0 or self.player.get("体力", 50) <= 0:
+        if (self.player.get("存活", True)
+                and (self.player.get("健康", 50) <= 0 or self.player.get("体力", 50) <= 0)):
             self.player["存活"] = False
             self.player["死亡原因"] = "健康归零"
 
@@ -633,7 +773,15 @@ class GameEngine:
 
     def advance_age(self, quarters=1):
         """Advance time by quarters"""
-        current_quarter = self.player.get("季度", 0)
+        if not self.player.get("存活", True):
+            return {"years_aged": 0, "died": True,
+                    "age": self.player.get("年龄", 0)}
+        try:
+            quarters = int(quarters)
+        except (TypeError, ValueError):
+            quarters = 1
+        quarters = max(1, min(quarters, 4))
+        current_quarter = self.player.get("季度", 1)
         age = self.player.get("年龄", 0)
         years_aged = 0
 
@@ -649,6 +797,17 @@ class GameEngine:
                 from game_engine_base import apply_aging
                 apply_aging(self.player, 1)
 
+                # 当年死亡后不再结算家庭、职业与交融，避免"死后升职加薪"
+                if not self.player.get("存活", True):
+                    self.player["季度"] = current_quarter
+                    break
+
+                # 家庭线：婚姻年份只在已婚状态逐年累加。
+                if self.player.get("有配偶"):
+                    self.player["婚姻年份"] = int(self.player.get("婚姻年份", 0)) + 1
+                if self.player.get("有孩子") and self.player.get("孩子数量", 0) <= 0:
+                    self.player["孩子数量"] = 1
+
                 # Career promotion check (once per year, only if not at max)
                 path_name = self.player.get("当前职业路径", "")
                 if path_name:
@@ -663,46 +822,22 @@ class GameEngine:
                         if can:
                             apply_promotion(self.player, path_name)
                     # Pay salary                    
-                    # Part-time to career transition check
-                    if self.player.get("兼职中", False) and not path_name and __import__("random").random() < 0.10:
-                        self.player["待选择职业"] = True
-                        self.player["兼职中"] = False
                     pay_salary(self.player)
 
-                # Hidden system progression from aging
-                main_sys = self.player.get("main_system")
-                if main_sys:
-                    sys_data = self.player.get("hidden_systems", {}).get(main_sys, {})
-                    realm = sys_data.get("realm", 0)
-                    progress = sys_data.get("progress", 0)
-                    # Automatic realm gain for high-skill players
-                    if realm < 9 and progress > 0:
-                        threshold = 60 + realm * 30
-                        if realm >= 5:
-                            threshold *= 2
-                        if progress >= threshold:
-                            sys_data["realm"] = realm + 1
-                            sys_data["progress"] = 0
-                            self.player["hidden_systems"][main_sys] = sys_data
-                            # Realm-up stat boost (scaling table)
-                            from game_engine_base import REALM_BONUS_TABLE
-                            _rb = REALM_BONUS_TABLE.get(realm + 1, (5, 3))
-                            self.player["体力"] = min(300 + (realm + 1) * 20, self.player.get("体力", 50) + _rb[0] * 2)
-                            self.player["健康"] = min(300 + (realm + 1) * 20, self.player.get("健康", 50) + _rb[1] * 2)
-
-                # Ascension check (realm >= 9)
-                if main_sys and not self.player.get("ascension_offered", False):
-                    sysd = self.player.get("hidden_systems", {}).get(main_sys, {})
-                    if sysd.get("realm", 0) >= 9:
-                        self.player["ascension_offered"] = True
-                        self._current_event = self._generate_ascension_event(main_sys)
+                # 兼职满一年后可转正。该判断必须在 if path_name 之外：
+                # 无职业路径时 path_name 为空，放进去就永远不会执行。
+                if (self.player.get("兼职中", False)
+                        and not self.player.get("当前职业路径", "")
+                        and self.player.get("年龄", 0) >= 23):
+                    self.player["兼职转正机会"] = True
 
                 # Fusion ending check (career + system)
+                main_sys = self.player.get("main_system")
                 career_path = self.player.get("当前职业路径", "")
                 if main_sys and career_path:
                     rv = self.player.get("hidden_systems", {}).get(main_sys, {}).get("realm", 0)
                     cl = self.player.get("最高职业等级", 0)
-                    if rv >= 5 and cl >= 3:
+                    if rv >= 5 and cl >= 3 and not self.player.get("fusion_ending_declined", False):
                         fe = check_fusion_ending(self.player)
                         if fe:
                             self.player["pending_fusion_ending"] = fe
@@ -715,7 +850,8 @@ class GameEngine:
 
         # Final death check
         enforce_attr_caps(self.player)
-        if self.player.get("健康", 50) <= 0 or self.player.get("体力", 50) <= 0:
+        if (self.player.get("存活", True)
+                and (self.player.get("健康", 50) <= 0 or self.player.get("体力", 50) <= 0)):
             self.player["存活"] = False
             self.player["死亡原因"] = "健康归零"
 
@@ -728,12 +864,75 @@ class GameEngine:
             "age": self.player.get("年龄", age),
         }
 
+    def advance_turn(self, quarters=1, apply_titles=False):
+        """统一的回合入口：推进时间 ->（可选）结算称号 -> 生成下一事件。
+
+        /api/game/advance 与 /api/game/end-turn 都走这里，避免两条路径规则不一致。
+        """
+        result = self.advance_age(quarters=quarters)
+        new_titles = []
+        if apply_titles:
+            from data.titles import check_titles
+            titles = check_titles(self.player)
+            earned = self.player.setdefault('已获得称号', [])
+            new_titles = [t for t in titles if t not in earned]
+            earned.extend(new_titles)
+            if titles:
+                from game_engine_base import enforce_attr_caps
+                enforce_attr_caps(self.player)
+        # 成就结算：条件全部由角色状态决定，每回合检查一次并去重
+        from data.achievements import check_achievements
+        unlocked = self.player.setdefault("已解锁成就", [])
+        for aid in check_achievements(self.player, unlocked):
+            if aid not in unlocked:
+                unlocked.append(aid)
+        event = self.get_event()
+        return {
+            'result': result,
+            'event': event,
+            'new_titles': new_titles,
+            'died': not self.player.get('存活', True),
+            'age': self.player.get('年龄', 0),
+            'quarter': self.player.get('季度', 1),
+        }
+
     def to_dict(self):
         return self.player
 
     @classmethod
     def from_dict(cls, data):
-        return cls(player_data=data)
+        # 所有接口请求都会经过这里。统一走存档迁移层，既补齐旧字段，
+        # 也把客户端传来的字符串/None 属性归一化，避免结算函数抛 500。
+        from save_migration import migrate_save
+        player, _meta = migrate_save(data if isinstance(data, dict) else {})
+        return cls(player_data=player)
+
+    def _generate_fusion_ending_event(self, career_path, system_id):
+        """职业满级 + 体系满境时的专属交融结局事件。"""
+        from fusion_data import check_fusion_ending, FUSION_ENDINGS
+        ending_id = check_fusion_ending(self.player)
+        if not ending_id:
+            pair_map = {
+                ("科技", "cultivation"): "fusion_tech_immortal",
+                ("商业", "vampire"): "fusion_biz_vampire_lord",
+                ("创意", "mech"): "fusion_mech_artist",
+                ("体育", "beast"): "fusion_beast_athlete",
+                ("公务员", "psychic"): "fusion_psychic_officer",
+            }
+            ending_id = pair_map.get((career_path, system_id), "fusion_all_master")
+        ending = FUSION_ENDINGS.get(ending_id)
+        if not ending:
+            return None
+        return {
+            "id": ending_id,
+            "title": f"{ending.get('icon', '✨')} {ending.get('name', '交融结局')}",
+            "desc": ending.get("desc", "职业与修炼在你身上合而为一。"),
+            "tags": ["fusion_ending"],
+            "choices": [
+                {"text": "接受这份命运，走向终点", "effects": {"快乐": 10, "意志力": 5, "职业声望": 5}},
+                {"text": "拒绝终点，继续沉淀", "effects": {"快乐": 3, "意志力": 3, "fusion_ending_available": False}},
+            ],
+        }
 
     def _generate_ascension_event(self, system_id):
         """Generate realm 9 ascension event for a system"""
@@ -829,17 +1028,3 @@ class GameEngine:
                 {"text": "继续修炼","effects": {"hidden_systems":{system_id:{"realm":8,"progress":0}}}},
             ]
         })
-        for attr, val in effects.items():
-            if attr in ["当前职业", "最高职业"]:
-                continue
-            current_val = self.player.get(attr, 50)
-            if isinstance(val, (int, float)):
-                if attr.endswith("等级") and attr not in ["学历等级","最高职业等级"]:
-                    self.player[attr] = max(0, val)
-                else:
-                    self.player[attr] = max(0, current_val + val)
-            else:
-                self.player[attr] = val
-            result_log["效果"][attr] = val
-
-        
